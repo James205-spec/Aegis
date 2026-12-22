@@ -1,0 +1,17 @@
+/* iPhone widget page (Profil → iPhone-Widget) */
+.iphone-widget .iw-shots { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; }
+.iphone-widget .iw-shot { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.iphone-widget .iw-shot img { display: block; border-radius: 22px; box-shadow: 0 10px 30px rgba(4, 8, 24, .35); background: #0b1024; }
+.iphone-widget .iw-small img { width: 150px; height: 150px; }
+.iphone-widget .iw-medium img { width: 321px; height: 150px; }
+.iphone-widget .iw-large img { width: 321px; height: 337px; }
+.iphone-widget .iw-list { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.iphone-widget .iw-list li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2, rgba(127, 127, 127, .08)); }
+.iphone-widget .iw-who { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.iphone-widget .iw-who strong { overflow-wrap: anywhere; }
+.iphone-widget .iw-here { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; margin-bottom: 12px; }
+.iphone-widget .inline-form input { flex: 1; min-width: 0; }
+@media (max-width: 640px) {
+  .iphone-widget .iw-medium, .iphone-widget .iw-large { width: 100%; }
+  .iphone-widget .iw-medium img, .iphone-widget .iw-large img { width: 100%; max-width: 321px; height: auto; }
+}

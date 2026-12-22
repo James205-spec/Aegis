@@ -1,0 +1,5 @@
+/* What macOS shows about Ægis: permission questions and the copyright line */
+"NSHumanReadableCopyright" = "Ægis – your own AI agent";
+"NSDocumentsFolderUsageDescription" = "Ægis puts files it creates for you into the folder “Ægis” in your documents.";
+"NSMicrophoneUsageDescription" = "Ægis needs the microphone so that you can talk to Ægis. Recordings are only used for speech recognition and are not saved.";
+"NSAppleEventsUsageDescription" = "Ægis only operates programs on this Mac after you have expressly confirmed a desktop access with “Allow” (quit a program, type text, press keys).";

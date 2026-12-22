@@ -1,0 +1,11 @@
+# “Check for updates now” in Ægis creates this file; systemd then starts the update.
+# The service account of Ægis can only ask for a check that way – what gets installed is decided by the repository alone.
+[Unit]
+Description=Ægis – update on request
+
+[Path]
+PathExists=@DATA@/selbst-update/anfordern
+Unit=aegis-update.service
+
+[Install]
+WantedBy=paths.target

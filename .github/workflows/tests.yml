@@ -1,0 +1,120 @@
+name: Tests
+
+# Not on every push and not on a schedule: this repository gets many pushes a day, the runs used up the Actions budget,
+# and every blocked or failed run sent an e-mail. The tests run locally before each push (docs/testing.md).
+# Everything at once: Actions → Tests → Run workflow.
+on:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  # What does this pull request touch? Documentation alone starts neither the browser nor the installer.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      base: ${{ steps.diff.outputs.base }}
+      deploy: ${{ steps.diff.outputs.deploy }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          # no known previous state (started by hand): everything
+          if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            echo "base=" >> "$GITHUB_OUTPUT"; echo "deploy=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "base=$BASE" >> "$GITHUB_OUTPUT"
+          if git diff --name-only "$BASE" HEAD | grep -E '^(deploy/|Dockerfile|docker-compose|\.dockerignore|requirements|aegis/(__main__|app|config|core|crypto|db|migration|selfupdate)\.py|\.github/workflows/tests\.yml)' ; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements-dev.txt
+      - run: python -m pytest -n auto --dist loadfile
+
+  interface:
+    needs: changes
+    runs-on: ubuntu-latest
+    env:
+      AEGIS_PYTHON: python  # for all interface tests: Python from setup-python instead of .venv
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: pip install -r requirements-dev.txt
+      - run: npm install --no-save playwright
+      - run: npx playwright install --with-deps chromium
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      # Only the flows the pull request touches (e2e/flows.json); a run started by hand takes all of them
+      - if: needs.changes.outputs.base != ''
+        run: node e2e/changed.mjs --base "${{ needs.changes.outputs.base }}"
+      - if: needs.changes.outputs.base == ''
+        run: node e2e/changed.mjs --all
+
+  # Raspberry Pi: build the Docker image for ARM64 and start it under emulation
+  raspberry-pi-image:
+    needs: changes
+    if: needs.changes.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@v3
+      - name: Build the image for linux/arm64
+        run: docker buildx build --platform linux/arm64 --load -t aegis:arm64 .
+      - name: Start and check the container
+        run: |
+          docker run -d --name aegis --platform linux/arm64 -p 8000:8000 \
+            -e AEGIS_MASTER_KEY="$(openssl rand -hex 32)" aegis:arm64
+          for i in $(seq 1 120); do curl -fs http://127.0.0.1:8000/api/health && break; sleep 2; done
+          curl -fsS http://127.0.0.1:8000/api/health | grep '"ok"'
+          curl -fsS http://127.0.0.1:8000/manifest.webmanifest | grep '"standalone"'
+          test "$(docker exec aegis uname -m)" = aarch64
+          docker exec aegis python -c "import sqlcipher3; print(sqlcipher3.connect(':memory:').execute('PRAGMA cipher_version').fetchone()[0])"
+          docker exec aegis tesseract --version | head -1
+      - if: failure()
+        run: docker logs aegis
+
+  # Installer in fresh systems: Raspberry Pi OS is based on Debian (Trixie, formerly Bookworm)
+  installer:
+    needs: changes
+    if: needs.changes.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: debian:trixie
+          - image: debian:bookworm
+          - image: debian:trixie
+            platform: linux/arm64
+    steps:
+      - uses: actions/checkout@v4
+      - if: matrix.platform
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+      - run: deploy/test-install.sh ${{ matrix.image }}
+        env:
+          AEGIS_TEST_PLATFORM: ${{ matrix.platform }}

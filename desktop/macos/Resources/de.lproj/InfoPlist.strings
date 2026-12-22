@@ -1,0 +1,5 @@
+/* What macOS shows about Ægis: permission questions and the copyright line, in German */
+"NSHumanReadableCopyright" = "Ægis – KI-Agent mit RAG für Unternehmen";
+"NSDocumentsFolderUsageDescription" = "Ægis legt Dateien, die es für Sie erstellt, im Ordner „Ægis“ in Ihren Dokumenten ab.";
+"NSMicrophoneUsageDescription" = "Ægis braucht das Mikrofon, damit Sie mit Ægis sprechen können. Aufnahmen werden nur zur Spracherkennung verwendet und nicht gespeichert.";
+"NSAppleEventsUsageDescription" = "Ægis bedient Programme auf diesem Mac nur, wenn Sie einen Desktop-Zugriff ausdrücklich mit „Erlauben“ bestätigt haben (Programm beenden, Text eintippen, Tasten drücken).";

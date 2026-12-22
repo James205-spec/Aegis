@@ -1,0 +1,54 @@
+{
+  "id": "/",
+  "name": "Ægis – KI-Agent für Ihr Unternehmen",
+  "short_name": "Ægis",
+  "description": "Firmenwissen mit Quellenangabe, Aufgaben im Team und Büro-Tools – als App auf Handy, Tablet und PC.",
+  "lang": "de",
+  "dir": "ltr",
+  "start_url": "/#/start",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#060914",
+  "theme_color": "#060914",
+  "categories": ["business", "productivity"],
+  "prefer_related_applications": false,
+  "icons": [
+    { "src": "/static/img/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/static/img/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/static/img/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/static/img/aegis-orb.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "shortcuts": [
+    { "name": "Neuer Chat", "short_name": "Chat", "url": "/#/chat", "icons": [{ "src": "/static/img/icons/kurz-chat.png", "sizes": "96x96", "type": "image/png" }] },
+    { "name": "Aufgaben", "url": "/#/aufgaben", "icons": [{ "src": "/static/img/icons/kurz-aufgaben.png", "sizes": "96x96", "type": "image/png" }] },
+    { "name": "Aufträge", "url": "/#/auftraege", "icons": [{ "src": "/static/img/icons/kurz-auftraege.png", "sizes": "96x96", "type": "image/png" }] },
+    { "name": "Wissen", "url": "/#/wissen", "icons": [{ "src": "/static/img/icons/kurz-wissen.png", "sizes": "96x96", "type": "image/png" }] }
+  ],
+  "share_target": {
+    "action": "/teilen",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url",
+      "files": [
+        {
+          "name": "dateien",
+          "accept": [
+            "application/pdf", ".pdf",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document", ".docx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".xlsx",
+            "text/csv", ".csv", "text/plain", ".txt", "text/markdown", ".md", "text/html", ".html",
+            "application/json", ".json", "image/png", "image/jpeg", "image/webp", "image/tiff", "image/bmp"
+          ]
+        }
+      ]
+    }
+  },
+  "screenshots": [
+    { "src": "/static/img/screens/handy.jpg", "sizes": "780x1688", "type": "image/jpeg", "form_factor": "narrow", "label": "Antworten aus dem Firmenwissen – mit Quellen" },
+    { "src": "/static/img/screens/desktop.jpg", "sizes": "1480x920", "type": "image/jpeg", "form_factor": "wide", "label": "Chat mit Arbeitsbereich „Mein Tag“" }
+  ]
+}

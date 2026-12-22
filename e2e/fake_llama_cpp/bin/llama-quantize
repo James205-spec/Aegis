@@ -1,0 +1,17 @@
+#!/usr/bin/env python3
+"""Stand-in for llama-quantize in tests: notes the type and whether a matrix was used."""
+import os
+import sys
+import time
+
+args = sys.argv[1:]
+matrix = "--imatrix" in args
+if matrix:
+    del args[args.index("--imatrix"):args.index("--imatrix") + 2]
+source, target, kind = args
+with open(target, "wb") as handle:
+    handle.write(open(source, "rb").read(4) + f" {kind} {'matrix' if matrix else 'plain'}".encode() + b"\0" * 2000)
+    if os.environ.get("AEGIS_FAKE_LLAMA_MB"):
+        bits = {"Q4_K_M": 4.9, "Q5_K_M": 5.7, "Q8_0": 8.5}.get(kind.upper(), 16)
+        handle.truncate(int(int(os.environ["AEGIS_FAKE_LLAMA_MB"]) * 1_000_000 * bits / 16))
+time.sleep(float(os.environ.get("AEGIS_FAKE_LLAMA_DELAY", "0")))

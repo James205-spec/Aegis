@@ -1,0 +1,30 @@
+# Set up by Ægis (deploy/install.sh) – rewritten on every update.
+# HTTPS in your own network: Caddy issues the certificates with its own certificate authority.
+{
+	auto_https disable_redirects
+	skip_install_trust
+}
+
+@HOSTS@ {
+	tls internal
+	reverse_proxy 127.0.0.1:@PORT@ {
+		# Pass on answers immediately (typing animation in the chat)
+		flush_interval -1
+	}
+}
+
+# Without encryption there is only the root certificate to install on phone and PC;
+# everything else is redirected to HTTPS.
+http:// {
+	@certificate path /certificate /zertifikat
+	handle @certificate {
+		root * @ROOT_CA_DIR@
+		rewrite * /root.crt
+		header Content-Type application/x-x509-ca-cert
+		header Content-Disposition "attachment; filename=aegis-certificate.crt"
+		file_server
+	}
+	handle {
+		redir https://{host}{uri} 308
+	}
+}

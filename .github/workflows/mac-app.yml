@@ -1,0 +1,90 @@
+name: Mac app
+
+# Builds Ægis for macOS, tests app and updater and publishes a GitHub release – since 0.50.0 only when somebody starts
+# the workflow by hand (Actions → Mac app → Run workflow). Nothing is built on a push: the server follows main, Mac
+# and PC fetch the state from it and build themselves (aegis/geraete_update.py, docs/builds.md).
+# Version: __version__ from aegis/__init__.py if it has no tag yet – otherwise the next patch version.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mac-app-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  mac-app:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Determine the version
+        id: version
+        run: |
+          FILE_VERSION="$(sed -n 's/^__version__ = "\(.*\)"/\1/p' aegis/__init__.py)"
+          git fetch --tags --force --quiet origin
+          VERSION="$(git tag --list 'v*' | desktop/macos/scripts/next-version.sh "$FILE_VERSION")"
+          PREVIOUS="$(git tag --list 'v*' --sort=-v:refname | head -n 1)"
+          if [ "$VERSION" != "$FILE_VERSION" ]; then
+            # So that app, backend and update check report the same number (only in the runner, not in the repository)
+            sed -i '' "s/^__version__ = .*/__version__ = \"$VERSION\"/" aegis/__init__.py
+            echo "Version $FILE_VERSION is already published – using $VERSION."
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "previous=$PREVIOUS" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v4
+        with:
+          path: desktop/macos/.cache
+          key: mac-python-${{ runner.arch }}-${{ hashFiles('desktop/macos/build.sh') }}
+
+      - name: Compile Swift and test the update logic
+        run: desktop/macos/scripts/test-swift.sh
+
+      - name: Build the app
+        run: desktop/macos/build.sh
+
+      - name: Start and check the app (127.0.0.1 only, access key, encryption, quitting)
+        run: desktop/macos/scripts/smoke-test.sh "dist/mac/Ægis.app" dist/mac/screenshots
+
+      - name: Updater end to end (dialog, download, checksum, replacement, restart)
+        run: desktop/macos/scripts/update-test.sh "dist/mac/Ægis.app" dist/mac/screenshots
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Aegis-macOS-${{ steps.version.outputs.version }}
+          path: |
+            dist/mac/Aegis-macOS-*.zip*
+            dist/mac/screenshots/
+          if-no-files-found: ignore
+
+      - name: Publish the GitHub release
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          PREVIOUS: ${{ steps.version.outputs.previous }}
+        run: |
+          awk -v v="$VERSION" '
+            $0 ~ "^## " v "([^0-9.]|$)" { on = 1; next }
+            on && /^## / { exit }
+            on { print }
+          ' CHANGELOG.md > notes.md
+          if [ ! -s notes.md ]; then
+            # No section of its own in the CHANGELOG: list the changes since the last release
+            {
+              echo "Automatic update."
+              echo
+              git log --no-merges --pretty='- %s' ${PREVIOUS:+"$PREVIOUS..HEAD"} -n 30
+            } > notes.md
+          fi
+          gh release create "v$VERSION" \
+            "dist/mac/Aegis-macOS-arm64.zip" "dist/mac/Aegis-macOS-arm64.zip.sha256" \
+            --title "Ægis $VERSION" --notes-file notes.md --target "$GITHUB_SHA"

@@ -1,0 +1,265 @@
+/* Ægis – Glas 2.0 (0.82.0): mehr Glas und Tiefe, ohne langsamer zu werden. Wird nach app.css und native.css geladen.
+
+   Tiefe ohne Mehrlast:
+   - Ebenen statt Unschärfe: Karten im Inhalt bekommen Glanzkante, Lichtverlauf und gestaffelte Schatten. Die teure
+     Hintergrund-Unschärfe (backdrop-filter) bleibt nur auf schwebenden Flächen (Spalte, Tab-Leiste, Fenster, Menüs).
+     Über dem ruhenden, schon weichgezeichneten Hintergrund sieht eine Karte ohne Unschärfe gleich aus – beim Scrollen
+     muss der Browser aber nicht mehr jede Karte in jedem Bild neu weichzeichnen (das war die größte Last beim Scrollen).
+   - Keine Dauerbewegung hinter Glas, Bewegung nur über transform/opacity (Regeln in docs/ui-performance.md). */
+
+:root {
+  --sheen: linear-gradient(180deg, rgba(255, 255, 255, .075) 0%, rgba(255, 255, 255, .018) 38%, rgba(255, 255, 255, 0) 100%);
+  --edge: rgba(255, 255, 255, .16);
+  --depth-1: 0 1px 2px rgba(0, 0, 0, .35), 0 6px 16px -10px rgba(0, 0, 0, .6);
+  --depth-2: 0 1px 2px rgba(0, 0, 0, .3), 0 18px 40px -22px rgba(0, 0, 0, .75), 0 40px 80px -48px rgba(0, 0, 0, .55);
+  --depth-3: 0 2px 6px rgba(0, 0, 0, .35), 0 30px 70px -28px rgba(0, 0, 0, .85);
+  --side-bg: linear-gradient(180deg, rgba(22, 27, 46, .62) 0%, rgba(12, 15, 28, .7) 100%);
+  --tile-shine: linear-gradient(180deg, rgba(255, 255, 255, .38), rgba(255, 255, 255, 0) 60%);
+}
+:root[data-theme="light"] {
+  --sheen: linear-gradient(180deg, rgba(255, 255, 255, .7) 0%, rgba(255, 255, 255, .25) 40%, rgba(255, 255, 255, 0) 100%);
+  --edge: rgba(255, 255, 255, .95);
+  --depth-1: 0 1px 2px rgba(30, 45, 100, .12), 0 6px 16px -10px rgba(30, 45, 100, .3);
+  --depth-2: 0 1px 2px rgba(30, 45, 100, .1), 0 18px 40px -24px rgba(30, 45, 100, .35), 0 40px 80px -50px rgba(30, 45, 100, .3);
+  --depth-3: 0 2px 6px rgba(30, 45, 100, .12), 0 30px 70px -30px rgba(30, 45, 100, .45);
+  --side-bg: linear-gradient(180deg, rgba(255, 255, 255, .62) 0%, rgba(244, 246, 252, .7) 100%);
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --sheen: linear-gradient(180deg, rgba(255, 255, 255, .7) 0%, rgba(255, 255, 255, .25) 40%, rgba(255, 255, 255, 0) 100%);
+    --edge: rgba(255, 255, 255, .95);
+    --depth-1: 0 1px 2px rgba(30, 45, 100, .12), 0 6px 16px -10px rgba(30, 45, 100, .3);
+    --depth-2: 0 1px 2px rgba(30, 45, 100, .1), 0 18px 40px -24px rgba(30, 45, 100, .35), 0 40px 80px -50px rgba(30, 45, 100, .3);
+    --depth-3: 0 2px 6px rgba(30, 45, 100, .12), 0 30px 70px -30px rgba(30, 45, 100, .45);
+    --side-bg: linear-gradient(180deg, rgba(255, 255, 255, .62) 0%, rgba(244, 246, 252, .7) 100%);
+  }
+}
+
+/* --- Hintergrund: Vignette für Tiefe (ruht, kostet nichts) --------------------------------------------------------- */
+.aurora::after {
+  content: ""; position: absolute; inset: 0;
+  background: radial-gradient(120% 90% at 50% 0%, transparent 55%, color-mix(in srgb, var(--bg) 70%, transparent) 100%);
+}
+
+/* --- Glas-Flächen ----------------------------------------------------------------------------------------------- */
+.glass {
+  background-image: var(--sheen);
+  box-shadow: inset 0 1px 0 var(--edge), inset 0 0 0 1px rgba(255, 255, 255, .025), var(--depth-2);
+}
+/* Karten im Inhalt: keine Hintergrund-Unschärfe (siehe oben). Schwebende Teile im Inhalt behalten sie. */
+:where(.main) .glass:where(:not(.popover, .slash, .save-bar, .jump-nav, .settings-nav, .studio, .mi-side, .map-label, .hint-map-label, .rail, .modal, .floating)) {
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+/* Gehobene Karten (anklickbar): heben sich beim Zeigen leicht an – nur transform, Schatten bleibt */
+:where(a.card, button.card, .team-card, .w-card, .sk-card) { transition: transform .18s cubic-bezier(.2, .8, .2, 1), border-color .15s; }
+.btn { box-shadow: inset 0 1px 0 color-mix(in srgb, var(--edge) 55%, transparent), var(--depth-1); }
+.btn.primary { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 0 8px 22px -10px color-mix(in srgb, var(--accent) 70%, transparent); }
+.btn.ghost, .icon-btn { box-shadow: none; }
+
+/* --- Avatar (für Spalte, Startseite, Team, Chat – vorher in team.css) ------------------------------------------- */
+.av { position: relative; display: inline-block; width: var(--av-size); height: var(--av-size); flex: none; border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--glass-2), 0 10px 26px -14px var(--av-c2); }
+.av-svg, .av-img { width: 100%; height: 100%; display: block; border-radius: 50%; object-fit: cover; }
+.av-img { background: linear-gradient(135deg, var(--av-c1), var(--av-c2)); }
+.av-badge { position: absolute; right: -3%; bottom: -3%; width: 34%; height: 34%; border-radius: 50%; display: grid; place-items: center;
+  background: var(--glass-solid); color: var(--av-c2); border: 1.5px solid var(--border-strong); box-shadow: 0 4px 10px -4px rgba(0, 0, 0, .5); }
+.av-status { position: absolute; left: 4%; bottom: 4%; width: 22%; height: 22%; min-width: 9px; min-height: 9px; border-radius: 50%;
+  border: 2px solid var(--glass-solid); background: var(--text-3); }
+.av-arbeitet .av-status { background: var(--ok); }
+.av-arbeitet { animation: av-breathe 2.6s ease-in-out infinite; }
+.av-arbeitet::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 2px solid var(--ok); opacity: .0; animation: av-ring 2.6s ease-out infinite; }
+.av-bereit .av-status { background: var(--accent); }
+.av-wartet .av-status { background: var(--warn); }
+.av-pausiert { filter: grayscale(.75); opacity: .7; }
+.av-pausiert .av-status { background: transparent; border-color: var(--text-3); }
+@keyframes av-breathe { 50% { transform: translateY(-1.5px); } }
+@keyframes av-ring { 0% { opacity: .55; transform: scale(.94); } 100% { opacity: 0; transform: scale(1.18); } }
+@media (prefers-reduced-motion: reduce) { .av-arbeitet, .av-arbeitet::after { animation: none; } }
+
+/* --- Maskottchen ------------------------------------------------------------------------------------------------- */
+/* Frei stehend statt im Kreis: weicher Farbschein dahinter, Schatten am Boden. */
+.av.av-mascot { border-radius: 0; box-shadow: none; background: none; animation: none; }
+.av-mascot::before {
+  content: ""; position: absolute; left: 22%; right: 22%; bottom: 3%; height: 9%; border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(0, 0, 0, .42), transparent); pointer-events: none;
+}
+.av-mascot::after {
+  content: ""; position: absolute; inset: 6%; border-radius: 50%; z-index: -1; opacity: .55; pointer-events: none;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--av-c1) 55%, transparent), transparent 75%);
+}
+.av-mascot .mz { width: 100%; height: 100%; display: block; overflow: visible; }
+.av-mascot.av-arbeitet::after { inset: 6%; border: 0; border-radius: 50%; opacity: .7; animation: none; transform: none; }
+.av-mascot .av-status { left: 8%; bottom: 10%; }
+.av-mascot .av-badge { right: 2%; bottom: 6%; }
+.mz-closed, .mz-o { display: none; }
+.av-wartet .mz-eyes, .av-pausiert .mz-eyes { display: none; }
+.av-wartet .mz-closed, .av-pausiert .mz-closed { display: inline; }
+.av-arbeitet .mz-smile { display: none; }
+.av-arbeitet .mz-o { display: inline; }
+.mz-eyes, .mz-look { transform-box: fill-box; transform-origin: center; }
+/* Bewegung (ab 40 px): Schweben = das ganze SVG (Grafikchip), Blinzeln und Blick in Stufen */
+.av-live .mz { animation: mz-float 4.2s ease-in-out infinite; will-change: transform; }
+.av-live::before { animation: mz-shadow 4.2s ease-in-out infinite; }
+.av-live .mz-eyes { animation: mz-blink 5.2s steps(1) infinite; }
+.av-live.av-arbeitet .mz { animation-duration: 1.1s; }
+.av-live.av-arbeitet::before { animation-duration: 1.1s; }
+.av-live.av-arbeitet .mz-look { animation: mz-look 2.4s steps(1) infinite; }
+.av-live.av-arbeitet .mz-code { animation: mz-type 1.2s steps(1) infinite; }
+.av-live.av-arbeitet .mz-code:nth-of-type(2) { animation-delay: -.4s; }
+.av-live.av-arbeitet .mz-code:nth-of-type(3) { animation-delay: -.8s; }
+.av-live .mz-spark { animation: mz-type 2.6s steps(1) infinite; }
+.av-live .mz-spark:nth-child(2n) { animation-delay: -1.3s; }
+.av-live.av-wartet .mz, .av-live.av-pausiert .mz { animation-duration: 7s; }
+.mz-think, .mz-zzz { position: absolute; pointer-events: none; display: none; }
+.mz-think { right: -2%; top: 2%; gap: 3px; padding: 4px 6px; border-radius: 99px; background: var(--glass-solid); border: 1px solid var(--border-strong); box-shadow: var(--depth-1); }
+.mz-think i { width: 5px; height: 5px; border-radius: 50%; background: var(--ok); animation: mz-dot 1.2s steps(2) infinite; }
+.mz-think i:nth-child(2) { animation-delay: .2s; }
+.mz-think i:nth-child(3) { animation-delay: .4s; }
+.av-arbeitet .mz-think { display: flex; }
+.mz-zzz { right: 6%; top: 0; font: 700 calc(var(--av-size) * .16) / 1 var(--font); color: var(--text-2); animation: mz-zzz 3s ease-in-out infinite; }
+.av-wartet .mz-zzz { display: block; }
+@keyframes mz-float { 50% { transform: translateY(-4%); } }
+@keyframes mz-shadow { 50% { transform: scaleX(.86); opacity: .7; } }
+@keyframes mz-blink { 0%, 93% { transform: scaleY(1); } 94%, 97% { transform: scaleY(.12); } 98% { transform: scaleY(1); } }
+@keyframes mz-look { 0% { transform: translateX(0); } 35% { transform: translateX(-12%); } 65% { transform: translateX(10%); } }
+@keyframes mz-type { 50% { opacity: .25; } }
+@keyframes mz-dot { 50% { opacity: .25; } }
+@keyframes mz-zzz { 0% { opacity: 0; transform: translate(0, 4px); } 40% { opacity: 1; } 100% { opacity: 0; transform: translate(6px, -8px); } }
+@media (prefers-reduced-motion: reduce) {
+  .av-mascot .mz, .av-mascot::before, .av-mascot [class^="mz-"], .av-mascot [class*=" mz-"], .mz-think i, .mz-zzz { animation: none !important; }
+}
+html.ruhig .av-mascot .mz, html.ruhig .av-mascot::before, html.ruhig .av-mascot [class^="mz-"], html.ruhig .mz-think i,
+html.ruhig .mz-zzz { animation-play-state: paused !important; }
+
+/* --- Linke Spalte (Rechner) ------------------------------------------------------------------------------------------ */
+@media (min-width: 821px) {
+  .layout { transition: grid-template-columns .22s cubic-bezier(.2, .8, .2, 1); }
+  .sidebar {
+    overflow: hidden; gap: 10px; padding: 14px 12px 10px;
+    background: var(--side-bg); border-color: var(--border);
+    -webkit-backdrop-filter: blur(26px) saturate(160%); backdrop-filter: blur(26px) saturate(160%);
+    box-shadow: inset 0 1px 0 var(--edge), inset 1px 0 0 rgba(255, 255, 255, .03), var(--depth-3);
+  }
+  .sidebar > footer {
+    position: static; margin: 0 -12px -10px; padding: 9px 12px 10px; border-radius: 0 0 var(--radius) var(--radius);
+    background: color-mix(in srgb, var(--bg) 22%, transparent); -webkit-backdrop-filter: none; backdrop-filter: none;
+    border-top: 1px solid var(--border);
+  }
+  .sidebar > .side-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 8px;
+    margin: 0 -8px; padding: 2px 8px 8px; scrollbar-width: thin;
+    mask-image: linear-gradient(180deg, transparent 0, #000 10px, #000 calc(100% - 14px), transparent 100%);
+    -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 10px, #000 calc(100% - 14px), transparent 100%); }
+  .side-scroll .conversations { flex: none; overflow: visible; min-height: 0; }
+  /* Nie mehr zweispaltig (das zerschnitt die Namen) – die Spalte scrollt stattdessen als Ganzes */
+  .sidebar nav { display: flex !important; flex-direction: column; gap: 1px; }
+  .sidebar nav .nav-item { font-size: 14px; padding: 5px 8px; gap: 10px; min-height: 36px; }
+  .sidebar nav .nav-item > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+.side-top { display: flex; align-items: center; gap: 6px; flex: none; }
+.side-top .brand { flex: 1; min-width: 0; padding: 2px 4px; }
+.side-top .brand > div { min-width: 0; }
+.side-top .brand span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rail-btn { width: 32px; height: 32px; color: var(--text-3); flex: none; }
+.side-search {
+  display: flex; align-items: center; gap: 9px; flex: none; width: 100%; height: 36px; padding: 0 10px 0 11px; border-radius: 12px;
+  border: 1px solid var(--border); color: var(--text-3); font-size: 13.5px; text-align: left; cursor: pointer;
+  background: color-mix(in srgb, var(--bg) 30%, transparent); box-shadow: inset 0 1px 2px rgba(0, 0, 0, .25);
+  transition: border-color .15s, color .15s;
+}
+.side-search:hover { border-color: var(--border-strong); color: var(--text-2); }
+.side-search span { flex: 1; }
+.side-search kbd { font: 600 11px/1 var(--font); padding: 4px 6px; border-radius: 6px; border: 1px solid var(--border); background: var(--glass); color: var(--text-3); }
+.side-actions .new-chat { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
+.side-actions .new-chat span { overflow: hidden; text-overflow: ellipsis; }
+
+/* Bereiche mit Farbkacheln (wie iOS-Einstellungen), aktiver Bereich als Glas-Pille mit Leuchtkante */
+.nav-item { position: relative; }
+.nav-item > .icon {
+  width: 26px; height: 26px; padding: 5px; border-radius: 8px; box-sizing: border-box; color: #fff; stroke-width: 2;
+  background: var(--tile-shine), var(--tile, var(--accent)); box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .25), 0 3px 8px -4px var(--tile, var(--accent));
+}
+.nav-item.active .icon { color: #fff; }
+.nav-item.active {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--tile, var(--accent)) 22%, transparent), color-mix(in srgb, var(--tile, var(--accent)) 6%, transparent));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--edge) 70%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--tile, var(--accent)) 28%, transparent);
+}
+@media (min-width: 821px) {
+  .nav-item.active::before {
+    content: ""; position: absolute; left: -12px; top: 9px; bottom: 9px; width: 3px; border-radius: 0 3px 3px 0;
+    background: var(--tile, var(--accent)); box-shadow: 0 0 12px var(--tile, var(--accent));
+  }
+}
+.nav-item[data-nav="start"], .nav-item[data-nav="team"], .nav-item[data-nav="mails"], .nav-item[data-nav="profil"] { --tile: #0a84ff; }
+.nav-item[data-nav="chat"], .nav-item[data-nav="aufgaben"], .nav-item[data-nav="whatsapp"] { --tile: #30b55a; }
+.nav-item[data-nav="team"] { --tile: #7a5cff; }
+.nav-item[data-nav="akten"] { --tile: #a2845e; }
+.nav-item[data-nav="projekte"], .nav-item[data-nav="labor"], .nav-item[data-nav="hardware-check"], .nav-item[data-nav="modellordner"] { --tile: #5e5ce6; }
+.nav-item[data-nav="terminal"] { --tile: #273049; }
+.nav-item[data-nav="wissen"], .nav-item[data-nav="auftraege"] { --tile: #ff9500; }
+.nav-item[data-nav="recherche"], .nav-item[data-nav="verbrauch"] { --tile: #32ade6; }
+.nav-item[data-nav="zustand"] { --tile: #ff3b6b; }
+.nav-item[data-nav="radar"] { --tile: #ff375f; }
+.nav-item[data-nav="trading"] { --tile: #1fae6b; }
+.nav-item[data-nav="verkehrskameras"] { --tile: #30b0c7; }
+.nav-item[data-nav="skills"] { --tile: #af52de; }
+.nav-item[data-nav="netz"] { --tile: #4b6bfb; }
+.nav-item:is([data-nav="benutzer"], [data-nav="einstellungen"], [data-nav="protokoll"]) { --tile: #8e8e93; }
+
+/* „Verwaltung“ zuklappbar */
+.nav-fold { display: flex; align-items: center; gap: 6px; width: 100%; border: 0; background: none; cursor: pointer; text-align: left; font: inherit;
+  font-size: 11px; font-weight: 650; text-transform: uppercase; letter-spacing: .08em; color: var(--text-3); }
+.nav-fold:hover { color: var(--text-2); }
+.nav-fold .icon { transform: rotate(90deg); transition: transform .18s; }
+.nav-fold.folded .icon { transform: rotate(0deg); }
+
+/* Team-Leiste */
+.side-team { display: flex; flex-direction: column; gap: 6px; padding: 8px 4px 2px; margin-top: 2px; border-top: 1px solid var(--border); }
+.side-team-head { display: flex; align-items: center; justify-content: space-between; padding: 2px 6px 0; color: var(--text-3); }
+.side-team-head:hover { text-decoration: none; color: var(--text-2); }
+.side-team-head small { font-size: 11px; text-transform: none; letter-spacing: 0; font-weight: 600; display: inline-flex; align-items: center; gap: 5px; }
+.side-team-busy { color: var(--ok); }
+.side-team-busy i { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 22%, transparent); }
+.side-team-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px 2px; }
+.side-agent { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 5px 2px 4px; border-radius: 12px; color: var(--text-2); font-size: 11px; font-weight: 600; min-width: 0; }
+.side-agent:hover { background: var(--glass); text-decoration: none; color: var(--text); }
+.side-agent.active { background: var(--glass-2); color: var(--text); box-shadow: inset 0 1px 0 var(--edge); }
+.side-agent > span { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.side-agent .av-status { min-width: 10px; min-height: 10px; }
+
+/* Beim Bearbeiten braucht die Spalte den Platz */
+.sidebar.nav-editing :is(.side-history-label, .conversations, .conv-search, .side-team) { display: none !important; }
+
+/* --- Schmale Spalte: nur Symbole (Knopf oben neben Ægis) ------------------------------------------------------------ */
+@media (min-width: 821px) {
+  .layout.schmal { grid-template-columns: 74px minmax(0, 1fr); }
+  .layout.schmal .sidebar { padding: 12px 9px 10px; align-items: stretch; }
+  .layout.schmal .side-top { flex-direction: column; gap: 8px; }
+  .layout.schmal .brand { justify-content: center; padding: 0; }
+  .layout.schmal .brand > div, .layout.schmal .side-search span, .layout.schmal .side-search kbd, .layout.schmal .new-chat span,
+  .layout.schmal .nav-item > span, .layout.schmal .nav-label:not(.side-team-head), .layout.schmal .nav-fold, .layout.schmal .conversations,
+  .layout.schmal .conv-search, .layout.schmal .side-team-head, .layout.schmal .side-agent > span, .layout.schmal .me-text, .layout.schmal .install-row,
+  .layout.schmal .nav-local, .layout.schmal .side-history-label { display: none !important; }
+  .layout.schmal .rail-btn .icon { transform: scaleX(-1); }
+  .layout.schmal .side-search { justify-content: center; padding: 0; }
+  .layout.schmal .side-actions { flex-direction: column; align-items: center; }
+  .layout.schmal .side-actions > * { width: 40px; height: 36px; flex: none; padding: 0; }
+  .layout.schmal .side-scroll { margin: 0 -9px; padding: 2px 9px 8px; }
+  .layout.schmal .sidebar nav .nav-item { justify-content: center; padding: 5px 0; }
+  .layout.schmal .nav-item.active::before { left: -9px; }
+  .layout.schmal .side-team-row { grid-template-columns: 1fr; }
+  .layout.schmal .sidebar > footer { margin: 0 -9px -10px; padding: 8px 6px 10px; }
+  .layout.schmal .me { justify-content: center; padding: 4px 0; }
+  .layout.schmal .me-actions { flex-direction: column; align-items: center; gap: 2px; padding: 0; }
+}
+
+/* --- Handy: „Mehr“-Blatt bleibt eine Liste; Kacheln dort wie bisher etwas größer --------------------------------- */
+@media (max-width: 820px) {
+  .side-scroll { display: contents; }
+  .rail-btn { display: none; }
+  .side-search { height: 42px; font-size: 16px; }
+  .side-search kbd { display: none; }
+  .nav-item.active::before { content: none; }
+  .side-team { border-top: 0; padding: 0; }
+  .side-team-row { grid-template-columns: repeat(4, minmax(0, 1fr)); background: var(--glass-2); border: 1px solid var(--border); border-radius: 14px; padding: 8px 4px; }
+  .side-agent { font-size: 12px; }
+}

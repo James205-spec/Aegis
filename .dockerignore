@@ -1,0 +1,6 @@
+# Only requirements.txt and aegis/ belong in the image – everything else slows the build down (especially on the Pi).
+*
+!requirements.txt
+!aegis/
+**/__pycache__
+**/*.pyc

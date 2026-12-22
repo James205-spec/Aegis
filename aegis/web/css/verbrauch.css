@@ -1,0 +1,71 @@
+/* Verbrauch & Kosten (views/verbrauch.js) */
+.vb-page { gap: 16px; }
+.vb-head-actions { display: flex; gap: 8px; align-items: center; }
+.vb-source { display: inline-flex; align-items: center; gap: 6px; margin: 6px 0 0; font-size: 12.5px; color: var(--ok, #3fb950); }
+.vb-source.warn { color: var(--warn, #d29922); }
+.vb-head-actions select { min-width: 170px; }
+.vb-kpis { display: grid; grid-template-columns: 1.4fr 1fr 1fr 1fr; gap: 12px; }
+.vb-kpi { display: flex; flex-direction: column; gap: 5px; padding: 16px 18px; border-radius: 18px; min-width: 0; }
+.vb-kpi strong { font-size: 24px; font-weight: 700; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.vb-kpi small { font-size: 12.5px; }
+.vb-kpi.hero { background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 16%, var(--glass)), var(--glass)); border-color: color-mix(in srgb, var(--accent) 30%, var(--border)); }
+.vb-hero { font-size: 36px !important; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.vb-grid-2 { display: grid; grid-template-columns: 1.7fr 1fr; gap: 14px; }
+.vb-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.vb-card { padding: 18px 20px; border-radius: 20px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.vb-card h2 { font-size: 15px; font-weight: 650; }
+.vb-card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.vb-chart-wrap { position: relative; }
+.vb-chart { width: 100%; height: auto; display: block; overflow: visible; }
+.vb-grid { stroke: var(--border); stroke-width: 1; }
+.vb-axis { fill: var(--text-3); font-size: 11px; font-variant-numeric: tabular-nums; }
+.vb-bar { fill: var(--series-1); }
+.vb-local-dot { fill: var(--ok); }
+.vb-hit { fill: transparent; cursor: default; }
+.vb-hit:hover { fill: color-mix(in srgb, var(--text) 5%, transparent); }
+.vb-tip { position: absolute; top: 0; transform: translate(-50%, -100%); display: flex; flex-direction: column; gap: 2px; padding: 8px 11px; border-radius: 11px; background: var(--chart-surface); border: 1px solid var(--border-strong); box-shadow: var(--shadow); font-size: 12.5px; pointer-events: none; white-space: nowrap; z-index: 2; }
+.vb-tip strong { font-size: 12px; color: var(--text-2); }
+.vb-tip span { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.vb-tip small { color: var(--text-3); }
+.vb-budget-top { display: flex; align-items: center; gap: 16px; }
+.vb-ring { position: relative; width: 96px; height: 96px; flex: none; }
+.vb-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.vb-ring circle { fill: none; stroke-width: 9; stroke-linecap: round; }
+.vb-ring-track { stroke: var(--glass-2); }
+.vb-ring-value { stroke: var(--ok); transition: stroke-dasharray .6s ease; }
+.vb-ring.near .vb-ring-value { stroke: var(--warn); }
+.vb-ring.over .vb-ring-value { stroke: var(--danger); }
+.vb-ring-text { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.vb-ring-text strong { font-size: 19px; font-variant-numeric: tabular-nums; }
+.vb-ring-text small { font-size: 11px; color: var(--text-3); }
+.vb-budget-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 10px; align-items: end; }
+.vb-budget-form .btn { grid-column: 1 / -1; justify-self: end; }
+.vb-budget-form select { width: 100%; }
+.vb-shares { display: flex; flex-direction: column; gap: 11px; }
+.vb-share { display: flex; flex-direction: column; gap: 5px; }
+.vb-share-head { display: flex; justify-content: space-between; gap: 10px; font-size: 13.5px; }
+.vb-share-head span { display: inline-flex; gap: 6px; align-items: center; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.vb-share-head strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.vb-track { height: 8px; border-radius: 6px; background: var(--glass-2); overflow: hidden; }
+.vb-track i { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--series-1); transition: width .5s ease; }
+.vb-free { font-size: 11px; padding: 1px 7px; color: var(--ok); }
+.vb-table-wrap { overflow-x: auto; }
+.vb-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.vb-table th { text-align: left; font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--text-3); font-weight: 600; padding: 6px 10px; border-bottom: 1px solid var(--border); }
+.vb-table td { padding: 9px 10px; border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums; vertical-align: middle; }
+.vb-table td:first-child { display: flex; flex-direction: column; gap: 2px; }
+.vb-table tr:last-child td { border-bottom: 0; }
+.vb-price.guess { color: var(--warn); }
+@media (max-width: 1000px) {
+  .vb-kpis { grid-template-columns: 1fr 1fr; }
+  .vb-grid-2, .vb-grid-3 { grid-template-columns: 1fr; }
+}
+@media (max-width: 560px) {
+  .vb-kpis { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .vb-kpi.hero { grid-column: 1 / -1; }
+  .vb-kpi { padding: 13px 14px; }
+  .vb-kpi strong { font-size: 20px; }
+  .vb-page .page-head p:not(.vb-source) { display: none; }
+  .vb-budget-form { grid-template-columns: 1fr; }
+  .vb-hero { font-size: 30px !important; }
+}

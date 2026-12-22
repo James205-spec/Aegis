@@ -1,0 +1,11 @@
+[project]
+name = "aegis"
+version = "0.2.0"
+description = "Ægis – your own AI agent: private, local-first, with a whole team"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

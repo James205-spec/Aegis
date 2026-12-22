@@ -1,0 +1,9 @@
+# HTTPS in front of Ægis with Docker:  AEGIS_SECURE_COOKIES=1 docker compose --profile https up -d
+#   AEGIS_DOMAIN  name under which Ægis is reachable (default: localhost), e.g. raspberrypi.local
+#   AEGIS_TLS     “internal” (own certificate, default) or an e-mail address for Let's Encrypt
+{$AEGIS_DOMAIN:localhost} {
+	tls {$AEGIS_TLS:internal}
+	reverse_proxy aegis:8000 {
+		flush_interval -1
+	}
+}

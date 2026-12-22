@@ -1,0 +1,254 @@
+name: Windows app
+
+# Builds Ægis as a Windows app (installer with its own Python, AI computer built in since 0.38.0) and – only to test the
+# switch – the earlier separate AI computer. Checks on a real Windows: self-test, silent installation, firewall, switch
+# from the separate AI computer (removed, its ID stays), the app starts and pairs its own AI computer, the switch in the
+# settings, uninstalling, a real mini training. Attaches Aegis-Setup to the GitHub release that the workflow "Mac app"
+# publishes for the same commit. The job "tests" runs the Python tests for app, AI computer, local AI and sync on Windows.
+#
+# Since 0.50.0 only by hand (Actions → Run workflow). The PC builds its installer itself from the state of the server
+# (aegis/geraete_update.py, docs/builds.md).
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-rechner-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Determine the version (like the Mac app)
+        id: version
+        shell: bash
+        run: |
+          FILE_VERSION="$(sed -n 's/^__version__ = "\(.*\)"/\1/p' aegis/__init__.py)"
+          git fetch --tags --force --quiet origin
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            VERSION="$(git tag --list 'v*' | desktop/macos/scripts/next-version.sh "$FILE_VERSION")"
+          else
+            VERSION="$FILE_VERSION"
+          fi
+          sed -i "s/^__version__ = .*/__version__ = \"$VERSION\"/" aegis/__init__.py
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Tools
+        run: python -m pip install --disable-pip-version-check pyinstaller pillow
+
+      - name: Build the earlier separate AI computer (only to test the switch) and Inno Setup
+        shell: pwsh
+        run: desktop/windows/build.ps1 -Version "${{ steps.version.outputs.version }}"
+
+      - name: Build Ægis as a Windows app (own Python, AI computer built in)
+        shell: pwsh
+        run: desktop/windows/build-app.ps1 -Version "${{ steps.version.outputs.version }}"
+
+      - name: Self-test of the program (pairing, protection, hardware scan on a real Windows)
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'selbsttest.json'
+          $p = Start-Process -FilePath 'dist\windows\Aegis-KI-Rechner\Aegis-KI-Rechner.exe' -ArgumentList '--selbsttest', $out -Wait -PassThru
+          Get-Content $out
+          if ($p.ExitCode -ne 0) { throw "Self-test failed ($($p.ExitCode))" }
+          $result = Get-Content $out -Raw | ConvertFrom-Json
+          if ($result.hardware.os -ne 'windows') { throw 'The hardware scan does not recognise Windows' }
+
+      - name: Install silently, start, pair, uninstall
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem dist\windows -Filter 'Aegis-KI-Rechner-Setup-*.exe' | Select-Object -First 1
+          $p = Start-Process -FilePath $setup.FullName -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/TASKS=autostart', "/LOG=$env:RUNNER_TEMP\setup.log" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\setup.log"; throw "Installer: $($p.ExitCode)" }
+          $exe = "$env:ProgramFiles\Aegis KI-Rechner\Aegis-KI-Rechner.exe"
+          if (-not (Test-Path $exe)) { throw 'Program missing after the installation' }
+          if (-not (Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\StartUp\Ægis AI computer.lnk")) { throw 'Autostart missing' }
+          $rules = netsh advfirewall firewall show rule name="Aegis KI-Rechner" verbose | Out-String
+          Write-Host $rules
+          if ($rules -notmatch '11435' -or $rules -notmatch '100\.64\.0\.0') { throw 'Firewall rules missing' }
+          Start-Process -FilePath $exe -ArgumentList '--hintergrund'
+          $ok = $false
+          for ($i = 0; $i -lt 40; $i++) {
+            try { $hello = Invoke-RestMethod 'http://127.0.0.1:11435/aegis/rechner'; if ($hello.app -eq 'aegis-ki-rechner') { $ok = $true; break } } catch { }
+            Start-Sleep -Milliseconds 500
+          }
+          if (-not $ok) { Get-Content "$env:LOCALAPPDATA\Aegis KI-Rechner\rechner.log" -ErrorAction SilentlyContinue; throw 'The installed AI computer does not answer' }
+          Write-Host "Running: $($hello | ConvertTo-Json -Compress)"
+          $status = Invoke-RestMethod 'http://127.0.0.1:11435/status'
+          $pair = Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:11435/aegis/koppeln' -ContentType 'application/json' -Body (@{ code = $status.pairing.code; client = 'CI' } | ConvertTo-Json)
+          $info = Invoke-RestMethod -Uri 'http://127.0.0.1:11435/aegis/info' -Headers @{ Authorization = "Bearer $($pair.token)" }
+          Write-Host "Hardware: $($info.hardware.summary)"
+          try { Invoke-RestMethod 'http://127.0.0.1:11435/api/tags'; throw 'Reachable without a key!' } catch { if ($_.Exception.Response.StatusCode.value__ -ne 401) { throw } }
+          $un = Start-Process -FilePath "$env:ProgramFiles\Aegis KI-Rechner\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait -PassThru
+          Start-Sleep -Seconds 2
+          if (Test-Path $exe) { throw 'Program still there after uninstalling' }
+          $left = netsh advfirewall firewall show rule name="Aegis KI-Rechner" | Out-String
+          if ($left -match '11435') { throw 'Firewall rules still there after uninstalling' }
+          Write-Host 'Installing, starting, pairing and uninstalling work.'
+          # After uninstalling netsh reports "no rule" with exit code 1 – here that is the wanted result.
+          exit 0
+
+      - name: A real mini training with the CUDA worker (on the processor)
+        shell: pwsh
+        run: |
+          if (-not (Test-Path 'dist\windows\Aegis-KI-Rechner\_internal\cuda_worker.py') -and -not (Test-Path 'dist\windows\Aegis-KI-Rechner\cuda_worker.py')) { throw 'cuda_worker.py missing in the package' }
+          python -m venv "$env:RUNNER_TEMP\torch"
+          $py = "$env:RUNNER_TEMP\torch\Scripts\python.exe"
+          & $py -m pip install --disable-pip-version-check -q torch --index-url https://download.pytorch.org/whl/cpu
+          & $py -m pip install --disable-pip-version-check -q "transformers>=4.51,<5" "peft>=0.15" accelerate safetensors tokenizers
+          & $py tests\torch_smoke.py "$env:RUNNER_TEMP\smoke"
+          if ($LASTEXITCODE -ne 0) { throw 'The mini training failed' }
+
+      - name: Install the Ægis app silently (AI computer built in), switch, self-pairing, settings, uninstall
+        shell: pwsh
+        run: |
+          # As on a PC with the earlier separate AI computer: install and start that one first
+          $old = Get-ChildItem dist\windows -Filter 'Aegis-KI-Rechner-Setup-*.exe' | Select-Object -First 1
+          Start-Process -FilePath $old.FullName -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/TASKS=autostart' -Wait
+          $oldExe = "$env:ProgramFiles\Aegis KI-Rechner\Aegis-KI-Rechner.exe"
+          Start-Process -FilePath $oldExe -ArgumentList '--hintergrund'
+          for ($i = 0; $i -lt 40; $i++) { try { $before = Invoke-RestMethod 'http://127.0.0.1:11435/aegis/rechner'; break } catch { Start-Sleep -Milliseconds 500 } }
+          if (-not $before.id) { throw 'The earlier AI computer reports no ID' }
+
+          $setup = Get-ChildItem dist\windows -Filter 'Aegis-Setup-*.exe' | Select-Object -First 1
+          $p = Start-Process -FilePath $setup.FullName -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/MERGETASKS=!ollama', "/LOG=$env:RUNNER_TEMP\app-setup.log" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\app-setup.log"; throw "Installer: $($p.ExitCode)" }
+          $py = "$env:ProgramFiles\Aegis\python\python.exe"
+          foreach ($f in $py, "$env:ProgramFiles\Aegis\python\pythonw.exe", "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Ægis\Ægis.lnk") {
+            if (-not (Test-Path $f)) { throw "Missing after the installation: $f" }
+          }
+          if (Test-Path $oldExe) { throw 'The earlier separate AI computer is still installed' }
+          if (Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\StartUp\Ægis AI computer.lnk") { throw 'Old autostart still there' }
+          $rules = netsh advfirewall firewall show rule name="Aegis KI-Rechner (App)" verbose | Out-String
+          if ($rules -notmatch '11435' -or $rules -notmatch '100\.64\.0\.0' -or $rules -notmatch 'pythonw') { Write-Host $rules; throw 'Firewall rules missing' }
+          try { Invoke-RestMethod 'http://127.0.0.1:11435/aegis/rechner' | Out-Null; throw 'The old AI computer still runs' } catch { if ($_.Exception.Message -eq 'The old AI computer still runs') { throw } }
+
+          # Like the start menu entry: pythonw.exe, no console – the app starts its AI computer itself
+          $app = Start-Process -FilePath "$env:ProgramFiles\Aegis\python\pythonw.exe" -ArgumentList '-I', '-m', 'aegis.windows_app', '--ohne-fenster' -PassThru
+          $runFile = "$env:LOCALAPPDATA\Aegis\app.json"
+          for ($i = 0; $i -lt 120 -and -not (Test-Path $runFile); $i++) { Start-Sleep -Milliseconds 500 }
+          if (-not (Test-Path $runFile)) { Get-Content "$env:LOCALAPPDATA\Aegis\logs\backend.log" -ErrorAction SilentlyContinue; throw 'The Ægis app does not start' }
+          $hello = $null
+          for ($i = 0; $i -lt 60 -and -not $hello; $i++) { try { $hello = Invoke-RestMethod 'http://127.0.0.1:11435/aegis/rechner' } catch { Start-Sleep -Milliseconds 500 } }
+          if (-not $hello) { Get-Content "$env:LOCALAPPDATA\Aegis\logs\backend.log" -Tail 40; throw 'The app does not start its AI computer' }
+          if ($hello.id -ne $before.id) { throw "ID lost: $($before.id) -> $($hello.id)" }
+          $proc = Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*aegis.rechner*' }
+          Write-Host "Built-in AI computer runs: $($proc.CommandLine)"
+          if (-not ($proc.ExecutablePath -like "$env:ProgramFiles\Aegis\python\pythonw.exe")) { throw 'The AI computer does not run with the pythonw.exe of the app' }
+          $run = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'Aegis KI-Rechner' -ErrorAction SilentlyContinue
+          if (-not $run) { throw 'Autostart of the AI computer missing' }
+          Write-Host "Autostart: $($run.'Aegis KI-Rechner')"
+
+          $info = Get-Content $runFile -Raw | ConvertFrom-Json
+          $base = "http://127.0.0.1:$($info.port)"
+          Write-Host "Ægis app runs: version $($info.version) at $base"
+          try { Invoke-WebRequest "$base/api/health" | Out-Null; throw 'Reachable without a key!' } catch { if ($_.Exception.Response.StatusCode.value__ -ne 403) { throw } }
+          $s = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+          $page = Invoke-WebRequest $info.start -WebSession $s
+          if ($page.Content -notmatch '<html') { throw 'The interface does not load' }
+          $admin = @{ name = 'CI'; email = 'ci@example.org'; password = 'Windows-App-2026!' } | ConvertTo-Json
+          Invoke-RestMethod -Method Post "$base/api/auth/setup" -Body $admin -ContentType 'application/json' -Headers @{ Origin = $base } -WebSession $s | Out-Null
+          $twin = $null
+          for ($i = 0; $i -lt 30 -and -not $twin; $i++) {
+            $lokal = Invoke-RestMethod "$base/api/lokal?frisch=true" -WebSession $s
+            $twin = $lokal.nodes[0].twin
+            if (-not $twin) { Start-Sleep -Seconds 2 }
+          }
+          Write-Host "Computers: $(($lokal.nodes | ForEach-Object { $_.name + ' (' + $_.id + ')' }) -join ', ')"
+          if (-not $twin) { Get-Content "$env:LOCALAPPDATA\Aegis\logs\backend.log" -Tail 40; throw 'The app did not pair its AI computer itself' }
+          if ($lokal.nodes[0].name -ne 'Dieser PC') { throw "Wrong name: $($lokal.nodes[0].name)" }
+          if (@($lokal.nodes | Where-Object { $_.kind -eq 'rechner' }).Count -ne 0) { throw 'The PC appears twice' }
+
+          # Settings → AI computer: off and on again
+          $state = Invoke-RestMethod "$base/api/lokal/dieser-pc" -WebSession $s
+          if (-not ($state.available -and $state.running -and $state.autostart_active)) { throw "Wrong state: $($state | ConvertTo-Json -Compress)" }
+          $off = Invoke-RestMethod -Method Put "$base/api/lokal/dieser-pc" -Body '{"enabled": false}' -ContentType 'application/json' -Headers @{ Origin = $base } -WebSession $s
+          if ($off.running) { throw 'The AI computer still runs after switching it off' }
+          if (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'Aegis KI-Rechner' -ErrorAction SilentlyContinue) { throw 'Autostart still there after switching off' }
+          $on = Invoke-RestMethod -Method Put "$base/api/lokal/dieser-pc" -Body '{"enabled": true}' -ContentType 'application/json' -Headers @{ Origin = $base } -WebSession $s
+          if (-not ($on.running -and $on.autostart_active)) { throw 'The AI computer does not start after switching it on' }
+          Write-Host "Switch works: $($on.hardware)"
+
+          # The running app keeps the file open – open it with shared read access
+          $fs = [System.IO.File]::Open("$env:LOCALAPPDATA\Aegis\data\aegis.db", 'Open', 'Read', 'ReadWrite')
+          $bytes = New-Object byte[] 15
+          [void]$fs.Read($bytes, 0, 15)
+          $fs.Close()
+          if ([System.Text.Encoding]::ASCII.GetString($bytes) -eq 'SQLite format 3') { throw 'Database not encrypted!' }
+          Write-Host "Paired itself as $twin, database encrypted."
+
+          # Window closed: the AI computer keeps working
+          Stop-Process -Id $app.Id -Force
+          Start-Sleep -Seconds 2
+          if ((Invoke-RestMethod 'http://127.0.0.1:11435/aegis/rechner').id -ne $before.id) { throw 'The AI computer ends with the app' }
+
+          Start-Process -FilePath "$env:ProgramFiles\Aegis\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait
+          Start-Sleep -Seconds 3
+          if (Test-Path $py) { throw 'Ægis still there after uninstalling' }
+          try { Invoke-RestMethod 'http://127.0.0.1:11435/aegis/rechner' -TimeoutSec 3 | Out-Null; throw 'After uninstalling the AI computer still runs' } catch { if ($_.Exception.Message -like '*still runs') { throw } }
+          if (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'Aegis KI-Rechner' -ErrorAction SilentlyContinue) { throw 'Autostart still there after uninstalling' }
+          $left = netsh advfirewall firewall show rule name="Aegis KI-Rechner (App)" | Out-String
+          if ($left -match '11435') { throw 'Firewall rules still there after uninstalling' }
+          Write-Host 'Ægis app: installing, switching, built-in AI computer, self-pairing, settings and uninstalling work.'
+          exit 0
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Aegis-Windows-${{ steps.version.outputs.version }}
+          path: dist/windows/Aegis-Setup-*.exe
+
+      - name: Attach to the release of this commit
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APP="$(ls dist/windows/Aegis-Setup-*.exe | head -n 1)"
+          # The Mac app publishes the release (takes about 10–20 minutes) – wait for it
+          for i in $(seq 1 60); do
+            TAG="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=20" --jq ".[] | select(.target_commitish == \"$GITHUB_SHA\") | .tag_name" | head -n 1)"
+            if [ -n "$TAG" ]; then break; fi
+            sleep 60
+          done
+          if [ -z "$TAG" ]; then echo "No release found for $GITHUB_SHA"; exit 1; fi
+          VERSION="${TAG#v}"
+          FILES=()
+          for pair in "$APP:Aegis-Setup"; do
+            SRC="${pair%%:*}"; FINAL="dist/windows/${pair##*:}-$VERSION.exe"
+            [ "$SRC" = "$FINAL" ] || cp "$SRC" "$FINAL"
+            ( cd dist/windows && sha256sum "$(basename "$FINAL")" > "$(basename "$FINAL").sha256" )
+            FILES+=("$FINAL" "$FINAL.sha256")
+          done
+          gh release upload "$TAG" "${FILES[@]}" --clobber
+          echo "Aegis-Setup attached to $TAG (the AI computer is built in)."
+
+  tests:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Dependencies
+        run: python -m pip install --disable-pip-version-check -r requirements-dev.txt
+
+      - name: Python tests on Windows (app, AI computer, local AI, sync, fine-tuning)
+        env:
+          PYTHONUTF8: "1"
+        run: python -m pytest -p no:cacheprovider -q tests/test_windows_app.py tests/test_rechner.py tests/test_localai.py tests/test_sync.py tests/test_finetune.py tests/test_adapters.py tests/test_rechner_eingebaut.py tests/test_verbund.py

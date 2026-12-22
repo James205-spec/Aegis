@@ -1,0 +1,9 @@
+# Set up by Ægis (deploy/install.sh) – rewritten on every update.
+# Public domain: Caddy gets the certificate from Let's Encrypt automatically.
+# Needed: the domain points to this computer, ports 80 and 443 are reachable.
+@HOSTS@ {
+	reverse_proxy 127.0.0.1:@PORT@ {
+		# Pass on answers immediately (typing animation in the chat)
+		flush_interval -1
+	}
+}

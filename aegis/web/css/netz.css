@@ -1,0 +1,154 @@
+/* Knowledge net: page (views/netz.js) and start page widget (js/widgets.js); the picture itself is js/netzgraph.js */
+.nz-page { min-height: 100%; box-sizing: border-box; padding-bottom: 14px; gap: 14px; }
+.nz-page.as-list { min-height: 0; padding-bottom: 60px; }
+.nz-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.nz-actions .icon-btn { width: 40px; height: 40px; }
+.nz-notice { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-radius: 16px; font-size: 14px; }
+.nz-notice[hidden], .nz-stage[hidden], .nz-list[hidden], .nz-side[hidden], .nz-results[hidden], .nz-date[hidden] { display: none; }
+.nz-notice > .icon { flex: none; color: var(--accent); }
+.nz-notice-text { flex: 1; min-width: 0; }
+.nz-notice progress { width: min(220px, 30%); accent-color: var(--accent); }
+
+.nz-stage {
+  position: relative; flex: 1 1 auto; min-height: 460px; border-radius: var(--radius); overflow: hidden; background: var(--chart-surface);
+  box-shadow: inset 0 0 0 1px var(--border), var(--depth-2, var(--shadow));
+}
+.nz-graph { position: absolute; inset: 0; outline: none; border-radius: inherit; }
+.nz-graph:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+.nz-canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; -webkit-user-select: none; user-select: none; }
+.nz-canvas.over { cursor: pointer; }
+.nz-canvas.grabbing { cursor: grabbing; }
+.nz-mark { flex: none; display: block; }
+
+/* Floating controls: opaque, so that names in the picture never shine through */
+.nz-search { position: absolute; z-index: 3; top: 12px; left: 12px; width: min(300px, calc(100% - 84px)); }
+.nz-search > .icon { position: absolute; z-index: 1; left: 13px; top: 13px; color: var(--text-3); pointer-events: none; }
+.nz-search .nz-input { width: 100%; height: 42px; padding: 0 14px 0 38px; border-radius: 14px; background: linear-gradient(var(--glass-solid), var(--glass-solid)), var(--chart-surface); border: 1px solid var(--border-strong); }
+.nz-search.inline { position: relative; top: 0; left: 0; width: min(420px, 100%); }
+.nz-results { margin-top: 6px; padding: 6px; border-radius: 14px; background: linear-gradient(var(--glass-solid), var(--glass-solid)), var(--chart-surface); border: 1px solid var(--border-strong); box-shadow: var(--shadow); }
+.nz-results > p { margin: 6px 8px; font-size: 13.5px; }
+.nz-hit { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 6px 10px; border: 0; border-radius: 10px; background: none; text-align: left; color: var(--text); }
+.nz-hit:hover, .nz-hit:focus-visible { background: var(--glass-2); }
+.nz-hit > span { min-width: 0; display: flex; flex-direction: column; }
+.nz-hit strong, .nz-hit small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nz-hit strong { font-weight: 600; font-size: 14px; }
+.nz-hit small { color: var(--text-3); font-size: 12px; }
+.nz-pick { max-height: 300px; overflow-y: auto; }
+.nz-tools { position: absolute; z-index: 2; top: 12px; right: 12px; display: flex; flex-direction: column; border-radius: 14px; background: linear-gradient(var(--glass-solid), var(--glass-solid)), var(--chart-surface); border: 1px solid var(--border-strong); overflow: hidden; }
+.nz-tool { width: 42px; height: 42px; display: grid; place-items: center; border: 0; background: none; color: var(--text-2); }
+.nz-tool + .nz-tool { border-top: 1px solid var(--border); }
+.nz-tool:hover { color: var(--text); background: var(--glass-2); }
+.nz-tool:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; border-radius: 12px; }
+.nz-date {
+  position: absolute; z-index: 2; left: 50%; top: 12px; transform: translateX(-50%); padding: 8px 16px 11px; border-radius: 12px; background: linear-gradient(var(--glass-solid), var(--glass-solid)), var(--chart-surface);
+  border: 1px solid var(--border-strong); font-variant-numeric: tabular-nums; font-weight: 600; font-size: 15px; overflow: hidden;
+}
+.nz-date::after { content: ""; position: absolute; left: 0; bottom: 0; height: 3px; width: calc(100% * var(--part, 0)); background: var(--accent); }
+.nz-legend { position: absolute; z-index: 1; left: 12px; bottom: 12px; right: 12px; display: flex; flex-wrap: wrap; gap: 6px; pointer-events: none; }
+.nz-chip {
+  pointer-events: auto; display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 0 11px; border-radius: 11px; font-size: 13px; color: var(--text);
+  background: linear-gradient(var(--glass-solid), var(--glass-solid)), var(--chart-surface); border: 1px solid var(--border-strong); position: relative;
+}
+.nz-chip::before { content: ""; position: absolute; inset: -3px; }
+.nz-chip b { font-weight: 600; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.nz-chip.off { border-style: dashed; color: var(--text-3); }
+.nz-chip.off .nz-mark { opacity: .35; }
+.nz-chip.off span { text-decoration: line-through; }
+
+/* Details and settings: a column on the computer, a sheet at the lower edge on the phone – the net stays visible */
+.nz-side {
+  position: absolute; z-index: 4; top: 12px; right: 12px; bottom: 12px; width: 344px; box-sizing: border-box; padding: 16px; border-radius: 18px; overflow-y: auto; overscroll-behavior: contain;
+  display: flex; flex-direction: column; gap: 14px; background: linear-gradient(var(--glass-solid), var(--glass-solid)), var(--chart-surface); border: 1px solid var(--border-strong); box-shadow: var(--shadow);
+}
+.nz-stage.with-side .nz-tools { right: 368px; }
+.nz-stage.with-side .nz-legend { right: 368px; }
+.nz-grab { display: none; }
+.nz-side-head { display: flex; align-items: flex-start; gap: 11px; }
+.nz-side-head > .nz-mark, .nz-side-icon { margin-top: 3px; }
+.nz-side-head > div { flex: 1; min-width: 0; }
+.nz-side-head h2 { font-size: 18px; line-height: 1.25; margin: 0; overflow-wrap: anywhere; }
+.nz-side-head small { color: var(--text-3); font-size: 12.5px; }
+.nz-side-head .icon-btn { width: 40px; height: 40px; margin: -6px -8px 0 0; flex: none; }
+.nz-side p { margin: 0; }
+.nz-about { font-size: 14.5px; line-height: 1.5; overflow-wrap: anywhere; }
+.nz-also, .nz-since { font-size: 13px; }
+.nz-buttons { display: flex; flex-wrap: wrap; gap: 7px; }
+.nz-buttons .btn { min-height: 38px; }
+.nz-depth { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13.5px; color: var(--text-2); }
+.nz-depth .segmented button { min-width: 38px; justify-content: center; }
+.nz-side section { display: flex; flex-direction: column; gap: 9px; }
+.nz-side h3 { margin: 0; font-size: 13px; font-weight: 650; color: var(--text-2); }
+.nz-side section > p { font-size: 13px; }
+.nz-side section > .btn { align-self: flex-start; }
+.nz-facts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.nz-fact { display: flex; align-items: flex-start; gap: 6px; padding: 8px 0; border-top: 1px solid var(--border); }
+.nz-fact:first-child { border-top: 0; padding-top: 0; }
+.nz-fact > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+.nz-fact small { color: var(--text-3); font-size: 12px; }
+.nz-fact small .icon { vertical-align: -1px; margin-right: 4px; }
+.nz-fact .icon-btn { width: 36px; height: 36px; margin: -6px -8px 0 0; flex: none; }
+.nz-add { display: flex; gap: 6px; }
+.nz-add input { flex: 1; min-width: 0; height: 40px; }
+.nz-add .icon-btn { width: 40px; height: 40px; flex: none; }
+.nz-links { display: flex; flex-direction: column; gap: 5px; }
+.nz-links h4 { margin: 0; font-size: 12px; font-weight: 560; color: var(--text-3); }
+.nz-links > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.nz-link { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; min-height: 36px; padding: 0 11px; border-radius: 11px; border: 1px solid var(--border); background: var(--glass-2); color: var(--text); font-size: 13.5px; }
+.nz-link span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nz-link small { color: var(--text-3); font-size: 12px; flex: none; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nz-link:hover { border-color: var(--accent); }
+.nz-link.more { color: var(--text-2); }
+.nz-switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; font-size: 14px; }
+.nz-slider { display: grid; grid-template-columns: 118px 1fr; align-items: center; gap: 10px; min-height: 40px; font-size: 14px; }
+.nz-slider input { width: 100%; min-width: 0; accent-color: var(--accent); }
+.nz-check { display: flex; gap: 10px; align-items: flex-start; font-size: 14.5px; }
+.nz-check input { margin-top: 3px; flex: none; }
+
+.nz-list { display: flex; flex-direction: column; gap: 14px; }
+.nz-list section { display: flex; flex-direction: column; padding: 14px 16px; }
+.nz-list h3 { display: flex; align-items: center; gap: 9px; margin: 0 0 6px; font-size: 15px; }
+.nz-list h3 b { font-weight: 500; color: var(--text-3); }
+.nz-row { display: flex; align-items: center; gap: 11px; min-height: 48px; padding: 7px 8px; margin: 0 -8px; border: 0; border-top: 1px solid var(--border); background: none; color: var(--text); text-align: left; }
+.nz-row:hover { background: var(--glass-2); }
+.nz-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.nz-row strong, .nz-row small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nz-row strong { font-weight: 560; font-size: 14.5px; }
+.nz-row small { color: var(--text-3); font-size: 12.5px; }
+.nz-row-n { color: var(--text-3); font-size: 13px; font-variant-numeric: tabular-nums; }
+
+/* What the chat remembered for an answer (views/chat.js) */
+.nz-memory { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.nz-memory a { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 9px; border: 1px solid var(--border); background: var(--glass-2); color: var(--text); text-decoration: none; }
+.nz-memory a:hover { border-color: var(--accent); }
+
+/* Start page widget */
+.nz-widget { display: flex; flex-direction: column; min-height: 0; }
+.nz-widget .nz-graph { position: relative; inset: auto; flex: 1; min-height: 0; }
+.nz-widget .nz-canvas { touch-action: pan-y; cursor: default; position: absolute; inset: 0; }
+.nz-widget .nz-canvas.over { cursor: pointer; }
+.nz-widget-foot { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 8px 2px 0; font-size: 12.5px; color: var(--text-2); max-height: 42px; overflow: hidden; }
+.nz-widget-foot span { display: inline-flex; align-items: center; gap: 6px; }
+.nz-widget-foot b { font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+
+@media (max-width: 820px) {
+  .nz-page { padding-bottom: 12px; gap: 12px; }
+  .nz-page .page-head { gap: 10px; }
+  .nz-actions { width: 100%; }
+  .nz-actions .segmented { flex: 1; display: grid; grid-template-columns: 1fr 1fr; }
+  .nz-actions .segmented button { justify-content: center; min-height: 36px; }
+  .nz-actions .btn.primary span { display: none; }
+  .nz-actions .btn.primary { width: 44px; height: 42px; padding: 0; justify-content: center; }
+  .nz-notice { gap: 9px; padding: 8px 6px 8px 12px; font-size: 13.5px; line-height: 1.35; }
+  .nz-tool:is([data-tool="zoomIn"], [data-tool="zoomOut"]) { display: none; }  /* two fingers do that */
+  .nz-stage { min-height: 340px; margin: 0 calc(-1 * max(8px, env(safe-area-inset-right))) 0 calc(-1 * max(8px, env(safe-area-inset-left))); }
+  /* One line of filters that scrolls sideways instead of half a page of them */
+  .nz-legend { left: 0; right: 0; padding: 4px 12px; flex-wrap: nowrap; overflow-x: auto; pointer-events: auto; scrollbar-width: none; }
+  .nz-legend::-webkit-scrollbar { display: none; }
+  .nz-date { top: 62px; }
+  .nz-chip { flex: none; min-height: 38px; }
+  .nz-stage.with-side .nz-legend { display: none; }
+  .nz-stage.with-side .nz-tools { right: 12px; }
+  .nz-side { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 56%; border-radius: 20px 20px 0 0; padding: 8px 16px 18px; }
+  .nz-grab { display: block; flex: none; width: 38px; height: 5px; margin: 0 auto; border-radius: 3px; background: var(--border-strong); }
+  .nz-link { min-height: 40px; }
+}

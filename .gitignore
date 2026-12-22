@@ -1,0 +1,21 @@
+.venv
+__pycache__/
+*.pyc
+.pytest_cache/
+data/
+*.db
+*.db-wal
+*.db-shm
+master.key
+.env
+node_modules/
+e2e/.tmp/
+aegis/web/e2e-update.txt
+
+# Mac app
+dist/
+desktop/macos/.cache/
+desktop/macos/.build/
+
+# State marker that install.sh writes into the source archive for Mac and PC
+aegis/STAND

@@ -1,0 +1,11 @@
+#!/usr/bin/env python3
+"""Stand-in for llama-imatrix in tests."""
+import sys
+
+args = sys.argv
+text = open(args[args.index("-f") + 1], encoding="utf-8").read()
+if "KEINE-MATRIX" in text:
+    raise SystemExit("error: failed to compute the importance matrix")
+print("[1]5.1,[2]4.8,[24]4.2,")
+with open(args[args.index("-o") + 1], "w", encoding="utf-8") as handle:
+    handle.write(f"matrix {len(text)}")

@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>de</string>
+	</array>
+	<key>CFBundleDisplayName</key>
+	<string>Ægis</string>
+	<key>CFBundleExecutable</key>
+	<string>Aegis</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
+	<key>CFBundleIdentifier</key>
+	<string>de.aegis.desktop</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>Ægis</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>__VERSION__</string>
+	<key>CFBundleVersion</key>
+	<string>__BUILD__</string>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.productivity</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>14.0</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSSupportsAutomaticGraphicsSwitching</key>
+	<true/>
+	<key>NSHumanReadableCopyright</key>
+	<string>Ægis – your own AI agent</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>Ægis puts files it creates for you into the folder “Ægis” in your documents.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Ægis needs the microphone so that you can talk to Ægis. Recordings are only used for speech recognition and are not saved.</string>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Ægis only operates programs on this Mac after you have expressly confirmed a desktop access with “Allow” (quit a program, type text, press keys).</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>AegisUpdateRepository</key>
+	<string>__REPOSITORY__</string>
+	<key>AegisCommit</key>
+	<string>__COMMIT__</string>
+</dict>
+</plist>

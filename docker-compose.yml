@@ -1,0 +1,59 @@
+# The easy way is deploy/docker.sh (one line, creates the keys). By hand:
+#   export AEGIS_MASTER_KEY=$(openssl rand -hex 32) && docker compose up -d
+services:
+  aegis:
+    build:
+      context: .
+      args:
+        OCR: ${AEGIS_OCR:-1}
+        VOICE: ${AEGIS_VOICE:-1}
+    image: aegis:latest
+    ports:
+      - "${AEGIS_BIND:-0.0.0.0}:${AEGIS_PORT:-8000}:8000"
+    volumes:
+      - aegis-data:/data
+    environment:
+      # Keep the master key separate from the data:  openssl rand -hex 32
+      AEGIS_MASTER_KEY: ${AEGIS_MASTER_KEY:?Please set AEGIS_MASTER_KEY}
+      # If set, the first account can only be created with this code (deploy/docker.sh prints it)
+      AEGIS_SETUP_CODE: ${AEGIS_SETUP_CODE:-}
+      # Set to 1 with the profile “https”
+      AEGIS_SECURE_COOKIES: ${AEGIS_SECURE_COOKIES:-0}
+    # An Ollama that runs on the computer itself is found under this name
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+  # Local models without installing anything else:  docker compose --profile ollama up -d
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["ollama"]
+    volumes:
+      - ollama-models:/root/.ollama
+    restart: unless-stopped
+
+  # HTTPS in front – needed to install Ægis as an app on the phone.
+  #   AEGIS_SECURE_COOKIES=1 docker compose --profile https up -d
+  # Without further settings: own certificate for the local network (AEGIS_DOMAIN=raspberrypi.local).
+  # Public domain with Let's Encrypt: AEGIS_DOMAIN=ai.example.com AEGIS_TLS=it@example.com
+  https:
+    image: caddy:2-alpine
+    profiles: ["https"]
+    depends_on: [aegis]
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/caddy/Caddyfile.docker:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    environment:
+      AEGIS_DOMAIN: ${AEGIS_DOMAIN:-localhost}
+      AEGIS_TLS: ${AEGIS_TLS:-internal}
+    restart: unless-stopped
+
+volumes:
+  aegis-data:
+  caddy-data:
+  ollama-models:

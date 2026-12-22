@@ -1,0 +1,86 @@
+{
+  "_about": "Which UI flows check which files (Q1, nightly list). e2e/changed.mjs reads this and runs only the flows a change touches; a file under aegis/ that is not listed runs the core flows. 'run:<part>' is one part of e2e/run.mjs. A flow also runs when its own script, its test server or its fixtures change – that needs no entry. 'sharp' lists flows that check the pixel density itself and therefore always render in full.",
+  "sharp": ["grosse-monitore"],
+  "core": {
+    "files": [
+      "aegis/__init__.py", "aegis/__main__.py", "aegis/app.py", "aegis/core.py", "aegis/db.py", "aegis/crypto.py", "aegis/config.py", "aegis/deps.py",
+      "aegis/security.py", "aegis/jsonsafe.py", "aegis/routers/__init__.py", "aegis/routers/auth.py", "aegis/agent/__init__.py", "aegis/agent/runner.py",
+      "aegis/agent/tools.py", "aegis/agent/live.py", "aegis/web/index.html", "aegis/web/js/app.js", "aegis/web/js/api.js", "aegis/web/js/ui.js",
+      "aegis/web/js/i18n.js", "aegis/web/css/app.css", "aegis/web/css/glas.css", "aegis/web/css/native.css", "aegis/web/js/zugang.js", "aegis/web/css/zugang.css", "requirements.txt", "requirements-dev.txt",
+      "e2e/changed.mjs", "e2e/preload.mjs", ".github/workflows/tests.yml"
+    ],
+    "flows": [
+      "run:chat", "run:wissen", "run:osint", "run:sprache", "run:person", "run:whatsapp", "run:steuerung", "run:app", "app-gefuehl", "befinden",
+      "schluessel", "datenbanken", "feintuning", "lokal", "ki-rechner", "tiefenrecherche", "selbst-update", "nachholen", "sprache-rahmen", "zugang"
+    ]
+  },
+  "areas": {
+    "chat": {
+      "files": ["aegis/routers/chat.py", "aegis/routers/assistant.py", "aegis/agent/charts.py", "aegis/agent/documents.py", "aegis/agent/tables.py", "aegis/agent/web.py", "aegis/agent/overview_tools.py", "aegis/llm/**", "aegis/web/js/views/chat.js", "aegis/web/js/resume.js", "aegis/usage.py"],
+      "flows": ["run:chat", "run:steuerung", "chat-modus", "chat-symbole", "weiterlaufen", "sprache-chat", "belege", "readme-englisch"]
+    },
+    "steuerung": { "files": ["aegis/agent/control.py", "aegis/agent/lean.py"], "flows": ["run:steuerung", "lokal"] },
+    "feedback": { "files": ["aegis/feedback.py", "aegis/web/js/feedback.js"], "flows": ["feedback"] },
+    "netz": { "files": ["aegis/netz/**", "aegis/routers/netz.py", "aegis/agent/netz_tools.py", "aegis/web/js/netzgraph.js", "aegis/web/js/views/netz.js", "aegis/web/css/netz.css"], "flows": ["netz", "startseite"] },
+    "wissen": { "files": ["aegis/rag/**", "aegis/routers/knowledge.py", "aegis/routers/suchqualitaet.py", "aegis/web/js/views/knowledge.js", "aegis/web/js/views/suchqualitaet.js", "aegis/web/css/suchqualitaet.css"], "flows": ["run:wissen", "datenbanken", "indexierung", "wissenssuche", "belege", "suchqualitaet"] },
+    "aufgaben": { "files": ["aegis/todos.py", "aegis/schedules.py", "aegis/routers/todos.py", "aegis/web/js/views/todos.js", "aegis/web/js/views/schedules.js"], "flows": ["run:chat"] },
+    "osint": {
+      "files": ["aegis/osint/**", "aegis/routers/osint.py", "aegis/web/js/views/osint.js", "aegis/web/js/views/osint-person.js", "aegis/web/js/views/osint-deep.js", "aegis/web/js/views/osint-scout.js", "aegis/web/css/osint-*.css", "aegis/web/js/scene3d.js"],
+      "flows": ["run:osint", "run:person", "tiefenrecherche", "tiefenrecherche-funde", "trails", "ki-ermittler", "osint-auftrag"]
+    },
+    "berichte": { "files": ["aegis/reports/**", "aegis/assets/**"], "flows": ["run:osint", "run:person", "team", "radar"] },
+    "adresse3d": { "files": ["aegis/adresse3d.py"], "flows": ["adresse3d"] },
+    "whatsapp": {
+      "files": ["aegis/social/**", "aegis/routers/social.py", "aegis/routers/wellbeing.py", "aegis/web/js/views/whatsapp.js", "aegis/web/js/views/whatsapp-auto.js", "aegis/web/js/views/befinden.js"],
+      "flows": ["run:whatsapp", "befinden", "whatsapp-auto", "whatsapp-windows", "nachholen"]
+    },
+    "stimme": { "files": ["aegis/voice.py", "aegis/media.py", "aegis/routers/voice.py", "aegis/web/js/voice.js"], "flows": ["run:sprache"] },
+    "app": { "files": ["aegis/web/js/pwa.js", "aegis/web/js/push.js", "aegis/web/js/native.js", "aegis/web/sw.js", "aegis/web/manifest.webmanifest", "aegis/web/img/**", "aegis/push.py", "aegis/routers/push.py"], "flows": ["run:app", "app-gefuehl", "handy-hoehe", "handy-bedienung"] },
+    "monitore": { "files": ["aegis/web/js/scale.js"], "flows": ["grosse-monitore"] },
+    "sprachen": { "files": ["aegis/sprache.py", "aegis/servertext.py", "aegis/i18n/**", "aegis/web/i18n/**", "aegis/web/js/views/auth.js"], "flows": ["sprache", "sprache-rahmen", "sprache-chat", "sprache-einstellungen", "sprache-feintuning", "readme-englisch", "tour-englisch"] },
+    "einstellungen": { "files": ["aegis/routers/admin.py", "aegis/routers/users.py", "aegis/web/js/views/admin.js", "aegis/web/js/views/profile.js", "aegis/dashboard.py"], "flows": ["run:chat", "run:app", "sprache-einstellungen", "schluessel"] },
+    "schluessel": { "files": ["aegis/apikeys.py", "aegis/routers/keys.py", "aegis/web/js/views/keys.js"], "flows": ["schluessel"] },
+    "systemprompt": { "files": ["aegis/agent/systemprompt.py", "aegis/agent/bausteine.py", "aegis/web/js/systemprompt.js"], "flows": ["systemprompt"] },
+    "ueberschreibung": { "files": ["aegis/ueberschreibung.py", "aegis/routers/ueberschreibung.py", "aegis/agent/ueberschreibung_tools.py", "aegis/web/js/ueberschreibung.js"], "flows": ["ueberschreibung"] },
+    "lokal": {
+      "files": ["aegis/localai/**", "aegis/routers/localai.py", "aegis/agent/localai_tools.py", "aegis/web/js/views/lokal.js", "aegis/web/js/views/lokal-hardware.js", "aegis/web/js/views/lokal-ordner.js", "aegis/web/css/lokal.css"],
+      "flows": ["lokal", "chat-modus", "exemplare", "frisch", "routing", "modellordner", "angleichen", "verbund"]
+    },
+    "rechner": { "files": ["aegis/rechner/**", "aegis/web/js/views/kirechner.js", "desktop/windows/rechner_main.py"], "flows": ["ki-rechner", "ki-rechner-training", "windows-app", "verbund"] },
+    "feintuning": {
+      "files": ["aegis/finetune/**", "aegis/routers/finetune.py", "aegis/agent/finetune_tools.py", "aegis/web/js/views/finetune.js", "aegis/web/css/finetune.css"],
+      "flows": ["feintuning", "feintuning-autopilot", "feintuning-beenden", "feintuning-beratung", "feintuning-download", "feintuning-einmal", "feintuning-technik", "deutsch-werkzeuge", "hf-werkzeuge", "osint-datensatz", "desktop-datensatz", "trainingspakete", "ki-rechner-training", "handy-bedienung", "arena", "modelltests", "lehrer", "datenqualitaet", "feintuning-gross", "feintuning-weiter", "feintuning-komprimieren", "feintuning-klicks", "feintuning-praeferenz", "feintuning-belohnung", "feintuning-mischen", "feintuning-vorwissen", "feintuning-nacht", "feintuning-lang", "training-helfer", "sprache-feintuning"]
+    },
+    "bewertung": {
+      "files": ["aegis/agent/evaluation_tools.py", "aegis/routers/evaluation.py", "aegis/web/js/views/arena.js", "aegis/web/js/views/modelltests.js", "aegis/web/js/views/lehrer.js", "aegis/web/css/evaluation.css"],
+      "flows": ["arena", "modelltests", "lehrer", "datenqualitaet"]
+    },
+    "team": {
+      "files": ["aegis/team/**", "aegis/routers/team.py", "aegis/routers/projects.py", "aegis/agent/team_tools.py", "aegis/agent/code_tools.py", "aegis/web/js/views/team*.js", "aegis/web/js/views/akten.js", "aegis/web/js/views/projekte.js", "aegis/web/js/avatar*.js", "aegis/web/js/mascots.js", "aegis/web/css/team*.css", "aegis/web/css/projekte.css"],
+      "flows": ["team", "team-plus", "team-einstieg", "projekte", "kai_schwach", "abbrechen", "osint-auftrag", "glas-team"]
+    },
+    "startseite": {
+      "files": ["aegis/dashboard.py", "aegis/web/js/views/start.js", "aegis/web/js/views/labor.js", "aegis/web/js/widgets.js", "aegis/web/js/widgets3d.js", "aegis/web/js/farben.js", "aegis/web/js/farbwahl.js", "aegis/farbwelt.py", "aegis/web/css/start-grid.css"],
+      "flows": ["startseite", "adresse3d", "tempo"]
+    },
+    "seitenleiste": { "files": ["aegis/navigation.py", "aegis/routers/navigation.py", "aegis/web/js/views/navshop.js"], "flows": ["seitenleiste", "glas-team"] },
+    "ueberblick": { "files": ["aegis/search.py", "aegis/progress.py", "aegis/anfragen.py", "aegis/routers/overview.py", "aegis/web/js/leitstand.js", "aegis/web/js/views/verbrauch.js", "aegis/web/css/verbrauch.css"], "flows": ["ueberblick", "telegram-laeuft", "tempo"] },
+    "telegram": { "files": ["aegis/telegram.py"], "flows": ["telegram-laeuft"] },
+    "widget": { "files": ["aegis/iphone_widget.py", "aegis/routers/widget.py", "aegis/web/js/views/iphone-widget.js", "aegis/web/css/iphone-widget.css"], "flows": ["iphone-widget"] },
+    "radar": { "files": ["aegis/radar/**", "aegis/routers/radar.py", "aegis/web/js/views/radar.js", "aegis/web/css/radar.css"], "flows": ["radar"] },
+    "mail": { "files": ["aegis/mail/**", "aegis/routers/mail.py", "aegis/agent/mail_tools.py", "aegis/web/js/views/mail*.js", "aegis/web/css/mails.css"], "flows": ["mails", "mails-entwurf"] },
+    "zugriff": { "files": ["aegis/zugriff/**", "aegis/routers/zugriff.py", "aegis/agent/zugriff_tools.py", "aegis/web/js/zugriff.js"], "flows": ["zugriff", "zugriff-live", "zugriff-tempo"] },
+    "terminal": { "files": ["aegis/terminal/**", "aegis/routers/terminal.py", "aegis/agent/terminal_tools.py", "aegis/agent/server_skills.py", "aegis/web/js/views/terminal.js", "aegis/web/js/views/skills-server.js", "aegis/web/css/terminal.css"], "flows": ["terminal"] },
+    "skills": { "files": ["aegis/agent/skills.py", "aegis/agent/skill_editor.py", "aegis/agent/tresor_tools.py", "aegis/tresor/**", "aegis/routers/tresor.py", "aegis/web/js/views/skill*.js", "aegis/web/js/brand-icons.js", "aegis/web/css/skills.css"], "flows": ["skills", "konnektoren-neu"] },
+    "trading": { "files": ["aegis/trading/**", "aegis/routers/trading.py", "aegis/agent/trading_tools.py", "aegis/web/js/views/trading.js", "aegis/web/js/trading-charts.js", "aegis/web/css/trading.css"], "flows": ["trading"] },
+    "verkehrskameras": { "files": ["aegis/verkehrskameras.py", "aegis/routers/verkehrskameras.py", "aegis/web/js/kamerabild.js", "aegis/web/js/views/verkehrskameras.js", "aegis/web/css/verkehrskameras.css"], "flows": ["verkehrskameras"] },
+    "abgleich": { "files": ["aegis/sync.py", "aegis/routers/sync.py", "aegis/migration.py", "aegis/routers/migration.py"], "flows": ["abgleich", "umzug", "nachholen", "angleichen"] },
+    "sicherung": { "files": ["aegis/sicherung.py", "aegis/routers/sicherung.py", "aegis/agent/betrieb_tools.py", "aegis/web/js/views/sicherung.js", "aegis/web/css/sicherung.css", "deploy/backup-disk.sh"], "flows": ["sicherung"] },
+    "lokale-stimme": { "files": ["aegis/stimme_lokal.py", "aegis/voice.py", "aegis/routers/voice.py", "aegis/web/js/voice.js", "aegis/web/js/views/stimme.js"], "flows": ["stimme"] },
+    "einrichten": { "files": ["aegis/einrichtung.py", "aegis/routers/einrichtung.py", "aegis/web/js/views/einrichten.js", "aegis/web/css/einrichten.css"], "flows": ["einrichten"] },
+    "zustand": { "files": ["aegis/zustand.py", "aegis/hintergrund.py", "aegis/routers/zustand.py", "aegis/agent/betrieb_tools.py", "aegis/web/js/views/zustand.js", "aegis/web/css/zustand.css"], "flows": ["zustand"] },
+    "updates": { "files": ["aegis/selfupdate.py", "aegis/geraete_update.py", "aegis/github_stand.py", "aegis/routers/server_update.py", "aegis/web/js/views/server.js", "deploy/selbst_update.py"], "flows": ["selbst-update", "geraete-update", "update-ohne-server", "selbstheilung", "umzug"] },
+    "ablage": { "files": ["aegis/drops.py", "aegis/routers/drops.py", "aegis/web/js/drops.js"], "flows": ["drops"] },
+    "apps": { "files": ["aegis/desktop.py", "aegis/windows_app.py"], "flows": ["windows-app", "drops"] }
+  }
+}

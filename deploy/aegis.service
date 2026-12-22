@@ -1,0 +1,46 @@
+# systemd service for Ægis – installed by deploy/install.sh with the real paths.
+[Unit]
+Description=Ægis – your own AI agent
+Documentation=https://github.com/jamiefrenzel05-spec/Aegis/blob/main/docs/raspberry-pi.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=aegis
+Group=aegis
+WorkingDirectory=@PREFIX@/app
+EnvironmentFile=@CONF@/aegis.env
+# Your own additions (e.g. AEGIS_MAX_UPLOAD_MB) go here – they survive updates
+EnvironmentFile=-@CONF@/aegis.local.env
+Environment=PYTHONUNBUFFERED=1 MALLOC_ARENA_MAX=2
+# The master key belongs to root (mode 600); the service only gets a copy in memory
+LoadCredential=master.key:@CONF@/master.key
+ExecStart=@PREFIX@/venv/bin/python -m aegis
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=20
+
+# Hardening: Ægis may only write to its data folder
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=@DATA@
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

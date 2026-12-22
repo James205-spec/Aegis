@@ -1,0 +1,35 @@
+/* Health page (views/zustand.js) */
+.hl { display: grid; gap: 16px; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+.hl .panel { margin: 0; }
+.hl-hero { grid-column: 1 / -1; display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 18px; }
+.hl-hero h2 { margin: 0 0 2px; font-size: 21px; }
+.hl-hero p { margin: 0; }
+.hl-big { width: 54px; height: 54px; border-radius: 50%; display: grid; place-items: center; flex: none; color: #fff; background: var(--ok); }
+.hl-hero.hinweis .hl-big { background: var(--warn); }
+.hl-hero.fehler .hl-big { background: var(--danger); }
+.hl-group h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; }
+.hl-group h3 .icon { color: var(--accent); }
+.hl-list { list-style: none; margin: 0; padding: 0; }
+.hl-item { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); }
+.hl-list > .hl-item:first-child { border-top: 0; }
+.hl-dot { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--glass); border: 1px solid var(--border-strong); color: var(--text-2); }
+.hl-item.ok .hl-dot { background: var(--ok); border-color: var(--ok); color: #fff; }
+.hl-item.hinweis .hl-dot { background: var(--warn); border-color: var(--warn); color: #fff; }
+.hl-item.fehler .hl-dot { background: var(--danger); border-color: var(--danger); color: #fff; }
+.hl-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.hl-text strong { font-size: 14.5px; }
+.hl-text span { font-size: 13px; color: var(--text-2); overflow-wrap: anywhere; }
+.hl-actions { display: flex; gap: 8px; flex: none; }
+.hl-group summary { cursor: pointer; padding: 8px 0; font-size: 14px; color: var(--text-2); }
+.hl-log { list-style: none; margin: 0; padding: 0; font-size: 12.5px; }
+.hl-log li { display: grid; grid-template-columns: 92px auto minmax(0, 1fr); gap: 10px; padding: 7px 0; border-top: 1px solid var(--border); align-items: baseline; }
+.hl-log time { color: var(--text-3); }
+.hl-log span { overflow-wrap: anywhere; }
+@media (max-width: 900px) {
+  .hl { grid-template-columns: minmax(0, 1fr); }
+  .hl-item { flex-wrap: wrap; }
+  .hl-text { flex-basis: calc(100% - 34px); }
+  .hl-actions { margin-left: 34px; }
+  .hl-log li { grid-template-columns: auto minmax(0, 1fr); }
+  .hl-log span { grid-column: 1 / -1; }
+}

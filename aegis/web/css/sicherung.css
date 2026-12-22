@@ -1,0 +1,19 @@
+/* Settings → Backup and restoring on the first-setup page (views/sicherung.js) */
+.backup-panel .sync-head { margin-bottom: 14px; }
+.backup-panel .sync-head h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.backup-panel .sync-dot.wait { background: var(--glass); border: 1px solid var(--border-strong); color: var(--text-2); }
+.backup-panel .row { flex-wrap: wrap; margin-top: 14px; }
+.backup-panel .umzug-progress { margin-bottom: 14px; }
+.backup-panel .facts code { overflow-wrap: anywhere; }
+.backup-panel select { width: auto; }
+.backup-bad { color: var(--danger); }
+.backup-more { margin-top: 14px; }
+.backup-more summary { cursor: pointer; color: var(--text-2); font-size: 14px; }
+.backup-more > .form { margin-top: 12px; }
+.backup-cmd { margin: 8px 0 0; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--glass); font-size: 12.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.backup-code { margin: 0; padding: 18px 12px; border-radius: 14px; border: 1px solid var(--border-strong); background: var(--glass); text-align: center; }
+.backup-code code { font-size: clamp(15px, 4.6vw, 22px); letter-spacing: .04em; user-select: all; white-space: nowrap; background: none; border: 0; padding: 0; }
+.backup-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
+.backup-choice { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; font-size: 14px; }
+.backup-choice input { width: 18px; height: 18px; flex: none; margin: 1px 0 0; accent-color: var(--accent); }
+.backup-found { display: flex; flex-direction: column; gap: 10px; }

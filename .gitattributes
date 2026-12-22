@@ -1,0 +1,7 @@
+# Source archives (git archive, GitHub's "Download ZIP") without pictures, videos and the test suites: Ægis itself and the
+# Docker installation download them (aegis/github_stand.py, deploy/docker.sh), and the pictures alone are over 400 MB.
+/docs/screenshots export-ignore
+/docs/media       export-ignore
+/docs/examples    export-ignore
+/e2e              export-ignore
+/tests            export-ignore

@@ -1,0 +1,51 @@
+/* Accessibility (roadmap A1): texts only for screen readers, jump link, stronger contrast. Logic: js/zugang.js */
+.sr-only { position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+.table-wrap, .vb-table-wrap { position: relative; }  /* keeps hidden texts of wide tables inside: otherwise the page scrolls sideways */
+.skip-link { position: fixed; left: 14px; top: calc(env(safe-area-inset-top) + 12px); z-index: 200; padding: 10px 16px; border-radius: 12px; font-weight: 650;
+  background: var(--accent); color: var(--accent-ink); transform: translateY(-200%); }
+.skip-link:focus { transform: none; }
+.main:focus, .main h1[tabindex="-1"]:focus, .modal:focus { outline: none; }
+.scale-panel h4 { margin: 10px 0 -4px; }
+.shortcuts { display: grid; grid-template-columns: auto 1fr; gap: 12px 18px; align-items: center; margin: 0; }
+.shortcuts dt { display: flex; gap: 4px; }
+.shortcuts dd { margin: 0; color: var(--text-2); }
+.shortcuts kbd { min-width: 26px; padding: 3px 7px; border: 1px solid var(--border-strong); border-radius: 7px; background: var(--glass-2); font: 600 13px var(--font); text-align: center; }
+
+/* Stronger contrast: by the system or by hand under Profil → Anzeige */
+:root[data-kontrast="hoch"] {
+  --text: #fff; --text-2: #e6eaf5; --text-3: #cbd2e3;
+  --glass: rgba(18, 23, 38, .96); --glass-2: rgba(34, 41, 62, .98); --glass-solid: #10141f;
+  --border: rgba(255, 255, 255, .42); --border-strong: rgba(255, 255, 255, .7);
+  --ok: #5ee6b0; --warn: #ffc65c; --danger: #ff9a9a; --blob-opacity: .08; --side-bg: #0c101b; --sheen: none;
+}
+:root[data-kontrast="hoch"][data-theme="light"] {
+  --text: #000; --text-2: #22283a; --text-3: #363d52;
+  --glass: rgba(255, 255, 255, .97); --glass-2: #fff; --glass-solid: #fff;
+  --border: rgba(10, 18, 50, .5); --border-strong: rgba(10, 18, 50, .75);
+  --ok: #00593a; --warn: #6b4100; --danger: #a31515; --side-bg: #fff;
+}
+@media (prefers-color-scheme: light) {
+  :root[data-kontrast="hoch"]:not([data-theme="dark"]) {
+    --text: #000; --text-2: #22283a; --text-3: #363d52;
+    --glass: rgba(255, 255, 255, .97); --glass-2: #fff; --glass-solid: #fff;
+    --border: rgba(10, 18, 50, .5); --border-strong: rgba(10, 18, 50, .75);
+    --ok: #00593a; --warn: #6b4100; --danger: #a31515; --side-bg: #fff;
+  }
+}
+:root[data-kontrast="hoch"] { --grad-shade: rgba(4, 8, 40, .55); }
+:root[data-kontrast="hoch"] :focus-visible { outline-width: 3px; }
+:root[data-kontrast="hoch"] :is(.nav-item.active, .settings-nav button.active, .segmented .active, .tab.active) { box-shadow: inset 0 0 0 2px var(--accent); }
+:root[data-kontrast="hoch"] .main a:not(.btn, .card, [class*="card"]) { text-decoration: underline; }
+
+/* Windows contrast themes replace all colours; states that were only a colour get a frame */
+@media (forced-colors: active) {
+  .glass, .btn, .icon-btn, .switch i { border: 1px solid ButtonText; }
+  .active, [aria-current="page"], [aria-selected="true"], [aria-checked="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
+  .switch input:checked + i { background: Highlight; forced-color-adjust: none; }
+}
+
+/* White text on the colour gradient (buttons, own chat messages, initials) must be readable: the standard colours have a deeper
+   version, on the other colour worlds lies a thin dark layer */
+:root { --grad-shade: rgba(4, 8, 40, .34); --grad-text: linear-gradient(var(--grad-shade), var(--grad-shade)), var(--grad); }
+:root:is([data-farbwelt="aegis"], :not([data-farbwelt])):not([data-kontrast]) { --grad-text: linear-gradient(135deg, #2274cf 0%, #4766ee 48%, #7a4fe8 100%); }
+.btn.primary, .msg.user .bubble, .avatar { background-image: var(--grad-text); }

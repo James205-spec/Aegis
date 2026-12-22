@@ -1,0 +1,5 @@
+-r requirements.txt
+pytest>=8
+pytest-xdist>=3.6
+shellcheck-py>=0.10
+http_ece>=1.2
