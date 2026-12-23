@@ -126,7 +126,11 @@ def tool_folders(programs: tuple[str, ...], data_dir: str, private: tuple[str, .
             continue
         for path in {os.path.abspath(found), os.path.realpath(found)}:
             folder = os.path.dirname(path)
-            extra.add(os.path.dirname(folder) if os.path.basename(folder) in ("bin", "cmd") else path)
+            above = os.path.dirname(folder)
+            if os.path.basename(folder) not in ("bin", "cmd"):
+                extra.add(path)
+            else:  # next to ~/.local/bin and ~/.cargo/bin lie data and tokens of other programs
+                extra.add(folder if os.path.basename(above) in (".local", ".cargo") else above)
     return [path for path in sorted(extra) if os.path.dirname(path) != path and not any(_inside(p, path) for p in keep)]
 
 

@@ -5,6 +5,22 @@ itself; Mac and PC fetch it from the Pi – or, without a server, from GitHub �
 [Updates](docs/builds.md)). There is no GitHub build.
 The entries up to 0.82.2 are short summaries.
 
+## 0.160.0 – 2026-12-23
+
+### Programs run in a sandbox on the Mac too
+
+- **Programs of the AI team on macOS** (code, its tests, test servers) only see their own folder: no access to the data and
+  keys of Ægis, the home folder, the keychain, the clipboard or other apps, no network and no signals to other processes. If a
+  manipulated web page or message talks the AI into running something, the damage stays small. Test servers in projects of
+  administrators keep the network, but not the access to data.
+- **It is tried out, not just switched on:** before the first program Ægis attempts all of that itself in the sandbox. Only if
+  every attempt fails may other accounts run code on the Mac as well; otherwise that stays with administrators.
+- **The environment of other processes** needs a rule of its own on macOS. Without it a program could have read the access key
+  that the Mac app hands to its backend.
+- A limit on the number of processes now applies on macOS too. Swift keeps its module cache in the temporary folder.
+- A tool in `~/.local/bin` or `~/.cargo/bin` no longer opens up the folder next to it (Linux too).
+- Checked on real macOS 15 and 26 (workflow **Sandbox**). Details: [docs/ai-team.md](docs/ai-team.md#sandbox).
+
 ## 0.159.1 – 2026-12-23
 
 ### Sandbox: room for macOS and Windows

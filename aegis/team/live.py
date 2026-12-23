@@ -10,7 +10,7 @@ Beides läuft unter einer signierten, ablaufenden Adresse (``/api/team/live/<pro
 Ægis. In HTML-Seiten werden absolute Pfade („/api/…“, „/style.css“) auf den Projektpfad umgebogen (auch für
 ``fetch``), damit Apps ohne Anpassung laufen.
 
-Der Server läuft ohne Schlüssel von Ægis (leere Umgebung), mit Speichergrenze, unter Linux in der Sandbox
+Der Server läuft ohne Schlüssel von Ægis (leere Umgebung), mit Grenzen für Speicher und Prozesse, in der Sandbox
 (``aegis/sandbox.py``: kein Zugriff auf die Daten von Ægis) und hört nach 30 Minuten ohne Zugriff von selbst auf. Projekte
 von Nutzern ohne Administratorrechte dürfen dabei nur auf ihrem Port hören, nicht ins Netz; ohne vollständige Sandbox
 starten für sie nur statische Seiten. Administratoren können Testserver in den Einstellungen abschalten (``team_live_servers``).
@@ -141,7 +141,7 @@ def _free_port() -> int:
 def _limits():
     if os.name != "posix":
         return None
-    processes = code._process_limit() if sys.platform.startswith("linux") else 0  # noqa: SLF001
+    processes = code._process_limit()  # noqa: SLF001
 
     def apply() -> None:
         import resource
@@ -154,8 +154,11 @@ def _limits():
         if sys.platform.startswith("linux"):
             try:
                 resource.setrlimit(resource.RLIMIT_AS, (3 * 1024 ** 3, 3 * 1024 ** 3))
-                if processes:
-                    resource.setrlimit(resource.RLIMIT_NPROC, (processes, processes))
+            except (ValueError, OSError):
+                pass
+        if processes:
+            try:
+                resource.setrlimit(resource.RLIMIT_NPROC, (processes, processes))
             except (ValueError, OSError):
                 pass
         os.setsid()

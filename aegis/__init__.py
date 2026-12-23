@@ -1,3 +1,3 @@
 """Ægis – KI-Agent mit RAG für Unternehmen."""
 
-__version__ = "0.159.1"
+__version__ = "0.160.0"
