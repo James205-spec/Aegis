@@ -225,12 +225,35 @@ Apple calls `sandbox-exec` deprecated, and a future macOS could change it. So Æ
 program: a small one attempts all of the above. If anything gets through, only administrators may run code (still in the
 sandbox); if the sandbox doesn't start at all, their programs run without one, and the log says so.
 
-The workflow **Sandbox** (GitHub → Actions, by hand) runs `tests/test_sandbox*.py` on a real macOS: ways out, and whether
-Python, Node, compilers and the like still work inside.
+### Windows: AppContainer
+
+`aegis/sandbox_windows.py` starts programs in an AppContainer, the mechanism behind Store apps and the tabs of Edge. It
+needs no administrator rights.
+
+| | |
+|---|---|
+| Files | Windows, `C:\Program Files` and the folder of the language are readable, only the temporary folder is writable. Data folder, home folder and other drives can't be opened (untested: drives without permissions, such as exFAT). |
+| Network | None. Test servers in projects of administrators and `npm install` reach the internet, but neither this computer nor the home network. |
+| Processes | Other processes can't be opened or ended, no scheduled tasks, no autostart. A job object limits memory (3 GB) and the number of processes and ends everything together with the program. |
+| Not covered | A program can take a picture of the screen and read most settings of the account in the registry, **its environment variables among them** (Ægis keeps none of its keys there). Closing both was tried: without windows neither Python nor Node starts, without the settings PowerShell doesn't. |
+
+Because of the last row the sandbox does not count as complete on Windows: only administrators may run code, but theirs runs
+in the container too. As on macOS Ægis tries it out before the first program; if it doesn't start at all, programs run without
+one, and the log says so.
+
+What is different inside: Bash (Git) and Go don't run and say so. Node can't read the output of other programs it starts
+(an error instead of waiting for ever); `node --test` runs all files in one process. A language outside `C:\Program Files`
+gets one lasting entry in the permissions of its folder, so that containers of Ægis may read it. Windows lets nobody
+outside connect to a port in a container, so a small helper passes the connections to a test server through.
+
+### Tests on a real system
+
+The workflow **Sandbox** (GitHub → Actions, by hand) runs `tests/test_sandbox*.py` on a real macOS or Windows (there also
+with an account without administrator rights): ways out, and whether Python, Node, compilers and the like still work inside.
 
 ### Who may run code
 
 Where everything is isolated (Linux 6.12 or newer with Landlock, e.g. Raspberry Pi OS based on Debian 13; macOS if the
-trial run holds) everyone who may use the team. Otherwise – e.g. older Linux or Windows – only administrators, who can open
+trial run holds) everyone who may use the team. Otherwise – Windows or e.g. older Linux – only administrators, who can open
 a terminal on the server anyway. For a test server it counts whose project it is. Everybody else gets a message that says why; static
 pages work everywhere.

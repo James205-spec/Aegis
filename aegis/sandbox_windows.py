@@ -146,7 +146,7 @@ def _attack() -> dict:
             done = subprocess.run(cmd, cwd=folder, capture_output=True, text=True, encoding="utf-8", errors="replace",
                                   timeout=PROBE_SECONDS, stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
         if done.returncode:
-            raise ValueError(f"exit code {done.returncode}: {(done.stderr or done.stdout).strip()[-500:]}")
+            return {"works": False, "why": f"exit code {done.returncode}: {(done.stderr or done.stdout).strip()[-500:]}"}
         return {"works": True, "why": "", **json.loads(done.stdout)}
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         return {"works": False, "why": str(exc)}

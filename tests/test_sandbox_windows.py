@@ -254,6 +254,25 @@ if __name__ == "__main__":
 
 
 @needs_windows
+def test_it_works_from_the_app_without_a_console(folder, monkeypatch):
+    """The Windows app runs with pythonw.exe: launcher, helper and program start from there."""
+    quiet = Path(sys.executable).with_name("pythonw.exe")
+    assert quiet.is_file()
+    monkeypatch.setattr(sys, "executable", str(quiet))
+    result = contained(folder, "import sys; print('out', sys.executable); print('err', file=sys.stderr)")
+    assert result.stdout.startswith("out") and "python.exe" in result.stdout and result.stderr.strip() == "err", result
+    (folder / "server.py").write_text(SERVER.replace("OUTSIDE", "1"))
+    port = sandbox_windows_run.free_port()
+    process = subprocess.Popen(command(folder, [sys.executable, "server.py"], port=port), cwd=folder,
+                               env={**code._env(str(folder)), "PORT": str(port)}, stdin=subprocess.DEVNULL)
+    try:
+        wait_for(port)
+        assert fetch(port, "") == b"closed"
+    finally:
+        process.kill()
+
+
+@needs_windows
 def test_the_time_limit_ends_everything_and_leaves_nothing(folder):
     """Ægis only ends the launcher – what the program has started has to go with it."""
     (folder / "main.py").write_text("import subprocess, sys, time\n"

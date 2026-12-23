@@ -56,7 +56,7 @@
       "flows": ["arena", "modelltests", "lehrer", "datenqualitaet"]
     },
     "team": {
-      "files": ["aegis/team/**", "aegis/sandbox.py", "aegis/sandbox_run.py", "aegis/routers/team.py", "aegis/routers/projects.py", "aegis/agent/team_tools.py", "aegis/agent/code_tools.py", "aegis/web/js/views/team*.js", "aegis/web/js/views/akten.js", "aegis/web/js/views/projekte.js", "aegis/web/js/avatar*.js", "aegis/web/js/mascots.js", "aegis/web/css/team*.css", "aegis/web/css/projekte.css"],
+      "files": ["aegis/team/**", "aegis/sandbox*.py", "aegis/routers/team.py", "aegis/routers/projects.py", "aegis/agent/team_tools.py", "aegis/agent/code_tools.py", "aegis/web/js/views/team*.js", "aegis/web/js/views/akten.js", "aegis/web/js/views/projekte.js", "aegis/web/js/avatar*.js", "aegis/web/js/mascots.js", "aegis/web/css/team*.css", "aegis/web/css/projekte.css"],
       "flows": ["team", "team-plus", "team-einstieg", "projekte", "kai_schwach", "abbrechen", "osint-auftrag", "glas-team"]
     },
     "winter": { "files": ["aegis/winter.py", "aegis/web/js/winter.js", "aegis/web/css/winter.css"], "flows": ["weihnachten"] },
