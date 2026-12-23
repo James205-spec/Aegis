@@ -5,6 +5,13 @@ itself; Mac and PC fetch it from the Pi – or, without a server, from GitHub �
 [Updates](docs/builds.md)). There is no GitHub build.
 The entries up to 0.82.2 are short summaries.
 
+## 0.157.1 – 2026-12-23
+
+### Roadmap housekeeping
+
+- The parent items L2 (English catalog part 1) and L4 (server side) are ticked in `docs/roadmap.md`; all their
+  parts were already done. The language and video part of the list is complete.
+
 ## 0.157.0 – 2026-12-22
 
 ### Mac and PC update themselves without a server

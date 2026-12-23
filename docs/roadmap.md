@@ -57,7 +57,7 @@ Started 2026-12-15 (version 0.87.0). Status: `[ ]` open · `[~]` started · `[x]
 22. ~~D11 Browser control via DevTools protocol~~ (0.106.0)
 23. T7 Embedding and reranker fine-tuning for the knowledge bases
 24. ~~D12 Latency meter and desktop benchmark~~ (0.111.0)
-25. L4 Server texts, Telegram, PDF reports and system prompt in English, split into L4a–L4f
+25. ~~L4 Server texts, Telegram, PDF reports and system prompt in English~~ (0.142.0–0.148.0)
 25a. ~~L4a Server foundation and API error messages in English~~ (0.142.0)
 25b. ~~L4b Error messages of all services in English~~ (0.142.0)
 25c. ~~L4c Server texts on pages in English~~ (0.144.0)
@@ -157,12 +157,12 @@ pauses, polling between Pi and computer every 2–3 s, and clicks by coordinates
 
 - [x] **L1 Translation framework.** (0.91.0) `t('key')` in the web app, JSON catalogs per language, language switch in Profile,
   browser language as default, `lang` attribute, date/number formats per language, test that new pages use the catalog.
-- [ ] **L2 English catalog part 1.** App shell, navigation, login and first setup, chat, settings. Split into three nights:
+- [x] **L2 English catalog part 1.** (0.94.0–0.109.0) App shell, navigation, login and first setup, chat, settings. Split into three nights:
   - [x] **L2a Frame and sign-in.** (0.94.0) First setup, sign-in with its own language switch, sidebar, history,
     notifications, command palette, shared dialogs, role names.
   - [x] **L2b Chat page.** (0.95.0) Composer, messages, tool steps (157 tool names), attachments, model picker,
     workspace and context window.
-  - [ ] **L2c Settings and profile.** Split into two nights:
+  - [x] **L2c Settings and profile.** (0.96.0, 0.109.0) Split into two nights:
     - [x] **L2c1 Settings page, users, audit log.** (0.96.0) `views/admin.js` in full and the 146 setting labels and
       help texts sent by the server (`setting.<key>`).
     - [x] **L2c2 Settings tabs in their own files and profile.** (0.109.0) Keys & access (`keys.js`), desktop access, AI
@@ -195,7 +195,7 @@ pauses, polling between Pi and computer every 2–3 s, and clicks by coordinates
       states and phases from the server are translated by key (`ftpreset/ftmethod/ftduration/ftstatus/ftphase`, German
       equal to the server tables, checked by `tests/test_i18n.py`). Model notes, plan notes and training advice the
       server writes stay German until L4c. e2e `sprache-feintuning.mjs`.
-- [ ] **L4 Server side.** API error messages, Telegram bot, PDF reports, e-mails and the system prompt follow the
+- [x] **L4 Server side.** (0.142.0–0.148.0) API error messages, Telegram bot, PDF reports, e-mails and the system prompt follow the
   user's language. Split into parts:
     - [x] **L4a Foundation and API errors.** (0.142.0) `aegis/servertext.py`: German stays the source in the code,
       `aegis/i18n/en.json` maps every German text (templates with `{placeholders}` included) to English. The web app
@@ -389,3 +389,4 @@ pauses, polling between Pi and computer every 2–3 s, and clicks by coordinates
 - 2026-12-22 (language and video thread) – the video was moved forward. V2 split; V2a done in 0.150.0 (English setup video with the guided first start). Next: V2b.
 - 2026-12-22 (language and video thread) – V2b, V1b and V1c done in 0.151.0 (English tour video, all README screens in English). V1 and V2 complete. Next: V3.
 - 2026-12-22 (language and video thread) – V3 done in 0.152.0 (three English README clips: desktop live session, company check, fine-tuning). The language and video part of the list is complete (L5 dropped).
+- 2026-12-23 (language and video thread) – Nightly run: no open L or V item left. Ticked the parent items L2, L2c and L4, whose parts were all done.
