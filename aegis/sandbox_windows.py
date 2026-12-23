@@ -28,7 +28,6 @@ import socket
 import subprocess
 import sys
 import tempfile
-import time
 from functools import lru_cache
 from pathlib import Path
 
@@ -106,6 +105,7 @@ def _readable(folder: str) -> bool:
 
 def _command(cmd: list[str], folder: str, data_dir: str, programs: tuple[str, ...], network: bool,
              port: int | None) -> list[str]:
+    sweep()
     for path in _runtimes((cmd[0], *programs), data_dir):
         if not _inside(path, folder):
             _readable(path)
@@ -113,18 +113,12 @@ def _command(cmd: list[str], folder: str, data_dir: str, programs: tuple[str, ..
     return [sys.executable, "-I", "-S", str(LAUNCHER), json.dumps(spec), *cmd]
 
 
-def sweep(packages: Path | None = None) -> list[str]:
-    """Registrations of containers whose launcher was killed stay behind. They are empty; removed after a day."""
-    packages = packages or Path(os.environ.get("LOCALAPPDATA") or "-", "Packages")
-    removed = []
-    for left in packages.glob(launcher.CONTAINERS + "*"):
-        try:
-            if time.time() - left.stat().st_mtime > 86400:
-                launcher.userenv.DeleteAppContainerProfile(left.name)
-                removed.append(left.name)
-        except OSError:
-            continue
-    return removed
+def sweep() -> None:
+    """Removes what containers whose launcher was killed (time limit, stopped test server) have left behind: their
+    registration and their temporary files."""
+    for left in Path(os.environ.get("LOCALAPPDATA") or "-", "Packages").glob(launcher.CONTAINERS + "*"):
+        if not launcher.in_use(left.name):
+            launcher.userenv.DeleteAppContainerProfile(left.name)
 
 
 @lru_cache(maxsize=8)
@@ -133,7 +127,6 @@ def probe(data_dir: str = "") -> dict:
     outside = {"works": False, "files": True, "network": True, "processes": True, "why": ""}
     if sys.platform != "win32":
         return outside
-    sweep()
     secret = tempfile.mkdtemp(prefix="aegis-probe-")
     folder = tempfile.mkdtemp(prefix="aegis-probe-")
     try:

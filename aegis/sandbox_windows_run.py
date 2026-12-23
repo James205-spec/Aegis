@@ -22,6 +22,7 @@ from ctypes import wintypes
 from pathlib import Path
 
 RELAY = Path(__file__).with_name("sandbox_windows_relay.py")
+SHIM = Path(__file__).with_name("sandbox_windows_shim.py")
 READ, MODIFY = 0x1200A9, 0x1301BF  # read and execute / the same plus write and delete
 INHERIT = 3  # files and folders below
 ALL_PACKAGES = "S-1-15-2-1"
@@ -113,6 +114,9 @@ if os.name == "nt":
     userenv.CreateAppContainerProfile.argtypes = [wintypes.LPCWSTR] * 3 + [ctypes.c_void_p, wintypes.DWORD,
                                                                            ctypes.POINTER(ctypes.c_void_p)]
     userenv.DeleteAppContainerProfile.argtypes = [wintypes.LPCWSTR]
+    userenv.GetAppContainerFolderPath.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(ctypes.c_wchar_p)]
+    kernel32.OpenJobObjectW.restype = wintypes.HANDLE
+    kernel32.OpenJobObjectW.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.LPCWSTR]
     advapi32.FreeSid.argtypes = [ctypes.c_void_p]
     advapi32.ConvertStringSidToSidW.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(ctypes.c_void_p)]
     advapi32.GetNamedSecurityInfoW.argtypes = [wintypes.LPCWSTR, ctypes.c_int, wintypes.DWORD, ctypes.c_void_p,
@@ -126,6 +130,13 @@ if os.name == "nt":
         ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD, ctypes.POINTER(wintypes.LPWSTR), ctypes.c_void_p]
 
 FILE_OBJECT, DACL = 1, 4
+
+
+def in_use(name: str) -> bool:
+    job = kernel32.OpenJobObjectW(4, False, "Local\\" + name)
+    if job:
+        kernel32.CloseHandle(job)
+    return bool(job)
 
 
 def _check(ok) -> None:
@@ -183,21 +194,27 @@ class Container:
         folder = os.path.realpath(spec["folder"])
         self.name = CONTAINERS + hashlib.sha256(folder.lower().encode()).hexdigest()[:32]
         sid, created = container_sid(self.name), ctypes.c_void_p()
+        # The name of the job tells whether a container is still in use (sandbox_windows.sweep)
+        self.job = wintypes.HANDLE(kernel32.CreateJobObjectW(None, "Local\\" + self.name))
+        _check(self.job)
         # Windows only starts containers it has registered (a key in the registry and an empty folder of its own)
         result = userenv.CreateAppContainerProfile(self.name, "Ægis", "Ægis", None, 0, ctypes.byref(created))
         if created:
             advapi32.FreeSid(created)
         if result and result & 0xFFFFFFFF != 0x800700B7:  # it exists already
             raise ctypes.WinError(result & 0xFFFF)
+        own = ctypes.c_wchar_p()
+        if userenv.GetAppContainerFolderPath(sid, ctypes.byref(own)):
+            raise OSError("the container has no folder")
+        self.folder = own.value
         if sid not in permissions(folder):
             grant(folder, sid, MODIFY)
         self.sid = _to_sid(sid)
-        names = [capability_sid(PROGRAMS), *([INTERNET] if spec["network"] else [])]
+        self.x = os.environ.get("AEGIS_X", "").split(",")
+        names = [capability_sid(PROGRAMS), *(capability_sid(n[1:]) for n in self.x if n.startswith("+")), *([INTERNET] if spec["network"] else [])]
         self.sids = [_to_sid(name) for name in names]
         self.entries = (SidAndAttributes * len(names))(*(SidAndAttributes(sid, 4) for sid in self.sids))
         self.capabilities = SecurityCapabilities(self.sid, self.entries, len(names), 0)
-        self.job = wintypes.HANDLE(kernel32.CreateJobObjectW(None, None))
-        _check(self.job)
         limits = JobLimits()
         # ends with its last handle, number of processes, memory of all together, no error dialogs
         limits.flags = 0x2000 | 0x8 | 0x200 | 0x400
@@ -212,6 +229,8 @@ class Container:
         handles = (wintypes.HANDLE * len(streams))(*streams)
         jobs = (wintypes.HANDLE * 1)(self.job)
         wanted = [(0x20009, self.capabilities), (0x2000D, jobs)] + ([(0x20002, handles)] if streams else [])
+        if "lpac" in self.x:
+            wanted.append((0x2000F, wintypes.DWORD(1)))
         size = ctypes.c_size_t()
         kernel32.InitializeProcThreadAttributeList(None, len(wanted), 0, ctypes.byref(size))
         attributes = ctypes.create_string_buffer(size.value)
@@ -268,18 +287,61 @@ def free_port() -> int:
         return probe.getsockname()[1]
 
 
-def environment(folder: str, port: int, inner: int) -> None:
+# Node reads other programs through named pipes with names a container may not use – and tries again for ever.
+# An error is better than a program that hangs. Without output to read (stdio "inherit" or "ignore") they do run.
+NODE_SHIM = """
+const child = require('child_process'), fs = require('fs'), os = require('os'), path = require('path');
+const nothing = () => fs.openSync(path.join(os.tmpdir(), 'nul.txt'), 'a+');
+const allowed = (options, standard) => {
+  let stdio = (options && options.stdio) || standard;
+  if (!Array.isArray(stdio)) stdio = [stdio, stdio, stdio];
+  stdio = stdio.map((one) => (one === 'ignore' ? nothing() : one));
+  if (stdio.some((one) => one == null || one === 'pipe' || one === 'overlapped' || one === 'ipc'))
+    throw new Error("In der Abschottung von Windows kann Node die Ausgabe anderer Programme nicht lesen (stdio 'inherit' geht).");
+  return { ...options, stdio };
+};
+const { ChildProcess } = child, start = ChildProcess.prototype.spawn;
+ChildProcess.prototype.spawn = function (options) { return start.call(this, allowed(options, 'pipe')); };
+const sync = child.spawnSync;
+child.spawnSync = (file, args, options) => {
+  if (!Array.isArray(args)) [args, options] = [[], args];
+  return sync(file, args, allowed(options, 'pipe'));
+};
+for (const name of ['execSync', 'execFileSync']) {
+  const run = child[name];
+  child[name] = (file, ...rest) => {
+    const last = rest.length - 1, given = last >= 0 && rest[last] && !Array.isArray(rest[last]) ? rest.pop() : {};
+    return run(file, ...rest, allowed(given, 'pipe'));
+  };
+}
+"""
+
+
+def environment(container: Container, port: int, inner: int) -> None:
     """The environment comes from Ægis (already without its secrets); here only what the container changes."""
-    temp = os.path.join(folder, ".cache", "tmp")  # .cache is never collected as a result
-    os.makedirs(temp, exist_ok=True)
-    os.environ.update({"TEMP": temp, "TMP": temp, "TMPDIR": temp,
-                       "LOCALAPPDATA": os.path.join(folder, ".cache"), "APPDATA": os.path.join(folder, ".cache"),
-                       # Node resolves every folder up to C:\\Users, which the container may not look at
-                       "NODE_OPTIONS": "--preserve-symlinks --preserve-symlinks-main"})
+    own = container.folder  # <local app data>/Packages/<name>/AC, Windows itself sets TEMP to the folder Temp in it
+    for folder in ("Temp", "shim"):
+        os.makedirs(os.path.join(own, folder), exist_ok=True)
+    shutil.copyfile(SHIM, os.path.join(own, "shim", "sitecustomize.py"))
+    node = os.path.join(own, "shim", "node.js")
+    Path(node).write_text(NODE_SHIM, encoding="utf-8")
     os.environ.pop("__PYVENV_LAUNCHER__", None)
+    os.environ.update({"LOCALAPPDATA": str(Path(own).parents[2]), "APPDATA": own, "TMPDIR": os.path.join(own, "Temp"),
+                       "PYTHONPATH": os.path.join(own, "shim"),
+                       # Node resolves every folder up to C:\\Users, which the container may not look at
+                       "NODE_OPTIONS": "--preserve-symlinks --preserve-symlinks-main --require "
+                                       + json.dumps(node, ensure_ascii=False)})
     for name, value in list(os.environ.items()):
         if port and value == str(port):
             os.environ[name] = str(inner)
+
+
+def with_shim(cmd: list[str]) -> list[str]:
+    """``python -I`` would skip the shim. The parts of -I that matter here (nothing from the current folder, no folder
+    of the user) stay; the environment is a clean one anyway."""
+    if os.path.basename(cmd[0]).lower() == "python.exe" and cmd[1:2] == ["-I"]:
+        return [cmd[0], "-s", "-P", *cmd[2:]]
+    return cmd
 
 
 def complain(text: str) -> None:
@@ -298,13 +360,13 @@ def main(argv: list[str]) -> int:
             return 127
         container = Container(spec)
         inner = free_port() if spec["port"] else 0
-        environment(os.path.realpath(spec["folder"]), spec["port"], inner)
+        environment(container, spec["port"], inner)
     except (OSError, ValueError, KeyError, IndexError) as exc:
         complain(f"Abschottung nicht möglich, das Programm startet nicht: {exc}")
         return 126
     try:
         streams = [kernel32.GetStdHandle(number & 0xFFFFFFFF) or 0 for number in (-10, -11, -12)]
-        process = container.start([found, *cmd[1:]], *streams)
+        process = container.start(with_shim([found, *cmd[1:]]), *streams)
         if spec["port"]:
             bridge(container, spec["port"], inner)
     except OSError as exc:

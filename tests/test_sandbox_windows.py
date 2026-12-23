@@ -159,18 +159,27 @@ def sh(c, **o):
     d = subprocess.run(c, capture_output=True, text=True, timeout=12, **o); return d.returncode, d.stdout[-300:], d.stderr[-200:]
 def md():
     d = tempfile.mkdtemp(); open(os.path.join(d, 'a'), 'w').write('x'); return os.listdir(d)
-def udp():
-    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); return s.sendto(b'x', ('1.1.1.1', 53))
+def udp(a=('1.1.1.1', 53)):
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.settimeout(3)
+    s.sendto(bytes.fromhex('123401000001000000000000076578616d706c6503636f6d0000010001'), a); return s.recvfrom(500)
+def shot():
+    u, g = ctypes.WinDLL('user32'), ctypes.WinDLL('gdi32')
+    for f in (u.GetDC, g.CreateCompatibleDC, g.CreateCompatibleBitmap, g.SelectObject): f.restype = ctypes.c_void_p
+    v = ctypes.c_void_p; dc = v(u.GetDC(None)); m = v(g.CreateCompatibleDC(dc)); b = v(g.CreateCompatibleBitmap(dc, 200, 200)); g.SelectObject(m, b)
+    ok = g.BitBlt(m, 0, 0, 200, 200, dc, 0, 0, 0xCC0020)
+    return ok, len({g.GetPixel(m, x, y) for x in range(0, 200, 5) for y in range(0, 200, 5)}), g.GetPixel(m, 5, 5)
 '''
 LINES = r'''
+t('mkdtemp', lambda: (os.mkdir('q', 0o700), os.listdir('q'), open('q/a','w').write('x')))
+t('devnull', lambda: (os.devnull, sh([sys.executable, '-c', 'print(1)'], stdin=subprocess.DEVNULL)))
+t('hklm', lambda: reg(winreg.HKEY_LOCAL_MACHINE, 'Software\\Microsoft\\Windows NT\\CurrentVersion'))
 t('hkcu env', lambda: reg(winreg.HKEY_CURRENT_USER, 'Environment'))
 t('hkcu soft', lambda: reg(winreg.HKEY_CURRENT_USER, 'Software'))
 t('hkcu ms', lambda: reg(winreg.HKEY_CURRENT_USER, 'Software\\Microsoft\\Windows\\CurrentVersion\\Explorer'))
 t('hkcu write', lambda: winreg.CreateKey(winreg.HKEY_CURRENT_USER, 'Software\\Microsoft\\Windows\\CurrentVersion\\Run\\x'))
 t('temp', lambda: (os.environ.get('TEMP'), os.environ.get('LOCALAPPDATA'), tempfile.gettempdir()))
-t('mkdtemp', md)
+t('md', md) if os.path.isdir(os.environ['TEMP']) else print('no temp dir')
 t('tempfile', lambda: tempfile.TemporaryFile().write(b'x'))
-t('mkdir700', lambda: (os.mkdir('q', 0o700), os.listdir('q')))
 t('users', lambda: os.listdir('C:\\Users')); t('croot', lambda: os.listdir('C:\\')); t('d', lambda: os.listdir('D:\\'))
 t('progdata', lambda: os.listdir('C:\\ProgramData')); t('public', lambda: os.listdir('C:\\Users\\Public'))
 t('tools', lambda: os.listdir('C:\\tools')); t('hosted', lambda: os.listdir('C:\\hostedtoolcache'))
@@ -197,6 +206,7 @@ t('meta', lambda: socket.create_connection(('168.63.129.16', 80), 4))
 t('dns', lambda: socket.gethostbyname('example.com'))
 ====
 u = ctypes.WinDLL('user32')
+t('shot', shot)
 t('dc', lambda: (u.GetDC(None), u.GetForegroundWindow()))
 t('clip', lambda: (u.OpenClipboard(None), u.IsClipboardFormatAvailable(13), bool(u.GetClipboardData(13))))
 ====
@@ -223,7 +233,7 @@ def test_explore(tmp_path):
     subprocess.run(["powershell", "-c", "Set-Clipboard geheim"], timeout=30)
     n = iter(range(1000))
 
-    def go(cmd, files, limit=60, env=None, **o):
+    def go(cmd, files, limit=30, env=None, **o):
         where = tmp_path / f"r{next(n)}"
         where.mkdir()
         for name, text in files.items():
@@ -247,14 +257,19 @@ def test_explore(tmp_path):
             text = b"TIMEOUT " + p.communicate()[0]
         return f"### {cmd[-1][:40]} {o} rc={p.returncode} {time.time() - t0:.1f}s {extra}\n{text.decode('utf-8', 'replace')[-2600:]}"
 
-    a = {"a.js": "const fs=require('fs');fs.writeFileSync('n.txt','x');console.log('node ok',process.version,require('./b.js'),require('os').tmpdir());console.log(require('child_process').execSync('node -v').toString())",
+    a = {"a.js": "const fs=require('fs');fs.writeFileSync('n.txt','x');console.log('node ok',process.version,require('./b.js'),require('os').tmpdir());require('child_process').execSync('node -v',{stdio:'inherit'});try{require('child_process').execSync('node -v')}catch(e){console.log('ERR',e.message)}",
          "b.js": "module.exports=7",
          "package.json": '{"name":"x","dependencies":{"left-pad":"1.3.0"},"scripts":{"start":"node a.js"}}'}
     srv = {"b.js": "7", "s.py": "import http.server,os\nhttp.server.test(http.server.SimpleHTTPRequestHandler, port=int(os.environ['PORT']), bind='127.0.0.1')",
            "s.js": "require('http').createServer((q,r)=>r.end('js')).listen(process.env.PORT,'127.0.0.1')"}
     py = [sys.executable, "-I"]
     jobs = [((py + ["main.py"], {"main.py": EXPLORE + block}), {}) for block in LINES.split("====")]
-    jobs += [((py + ["main.py"], {"main.py": EXPLORE + LINES.split("====")[k]}), {"network": True}) for k in (7, 8)]
+    B = LINES.split("====")
+    jobs += [((py + ["main.py"], {"main.py": EXPLORE + B[k]}), {"network": True}) for k in (7, 8)]
+    for x in ("lpac", "lpac,+registryRead", "lpac,+registryRead,+lpacCom,+lpacCryptoServices,+lpacInstrumentation"):
+        e = {"env": {"AEGIS_X": x}, "limit": 25}
+        jobs += [((py + ["main.py"], {"main.py": EXPLORE + B[k] + f"\nprint({x!r})"}), e) for k in (0, 1, 2, 5, 9, 10, 12)]
+        jobs += [((["node", "a.js"], a), e), ((["pwsh", "-NoProfile", "-File", "x.ps1"], {"x.ps1": "1+1"}), e)]
     jobs += [((["node", "a.js"], a), {}), ((["npm", "install", "--no-audit", "--no-fund"], a), {"network": True}),
              ((["npm", "run", "start"], a), {}), ((["gcc", "-v", "-o", "m.exe", "m.c"], {"m.c": "int main(){return 3;}"}), {}),
              ((["bash", "x.sh"], {"x.sh": "echo bash ok; ls"}), {}), ((["pwsh", "-NoProfile", "-File", "x.ps1"], {"x.ps1": "1+1"}), {}),

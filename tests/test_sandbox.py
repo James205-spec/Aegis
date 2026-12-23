@@ -55,7 +55,7 @@ def test_a_program_reaches_neither_data_nor_server(core, employee, attack):
     with socket.socket() as server:
         server.bind(("127.0.0.1", 0))
         server.listen()
-        text = attack.format(data=data, pid=os.getpid(), port=server.getsockname()[1])
+        text = attack.format(data=data.as_posix(), pid=os.getpid(), port=server.getsockname()[1])
         result = run(core, text, employee["user"])
     assert not result["ok"] and "master" not in result["ausgabe"], result
     assert (data / "master.key").read_text() == "master-geheim" and (data / "aegis.db").stat().st_size >= size
@@ -129,7 +129,7 @@ def test_test_server_of_an_employee_listens_but_sees_nothing(admin, core, employ
     assert client.post("/api/auth/login", json={k: EMPLOYEE[k] for k in ("email", "password")}).json()["role"] == "mitarbeiter"
     project = client.post("/api/team/projekte", json={"name": "Server"}).json()
     workspace = code.workspace_for_project(project["id"])
-    code.write(core, workspace, "server.py", SERVER.replace("DATA", str(core.config.data_dir)))
+    code.write(core, workspace, "server.py", SERVER.replace("DATA", core.config.data_dir.as_posix()))
     started = client.post(f"/api/team/projekte/{project['id']}/live/start").json()
     try:
         assert started["running"], started
