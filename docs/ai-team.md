@@ -53,7 +53,7 @@ computer is on and hand in a **case file** at the end (Markdown + PDF in the rep
   question.
 - **Kai (coding agent, `presets.KAI`, id `kai`)**: code workspace `aegis/team/code.py` – table `team_code` (in
   `aegis.db`, encrypted, synced), workspace `c-<conversation>` (chat) or a separate conversation per job. Runs in a temp
-  folder with a time limit (default 60 s, max 300 s), rlimits, empty environment, on Linux in the sandbox (see
+  folder with a time limit (default 60 s, max 300 s), rlimits, empty environment, in the sandbox of the system (see
   [below](#sandbox)). At most 80 files, 400 KB per file, 4 MB per workspace. Preview: signed address
   `/api/team/code/view/<ws>/<expiry>/<signature>/<path>` (valid 6 h, CSP `sandbox` without `allow-same-origin`),
   files/ZIP under `/api/team/code/<ws>` only for the requester and admins. Setting `team_code_exec`.
@@ -97,7 +97,7 @@ working in an auto mode, write tests and ask questions on Telegram.
   `code.run_tests()` runs them isolated and counts green/red.
 - **Localhost** (`aegis/team/live.py`): start command set by hand or detected (package.json `start/dev/serve`, Node/Python
   server, otherwise static `index.html`). The server runs in a temp folder on `127.0.0.1` with a free port (`PORT`),
-  rlimits, empty environment, on Linux in the [sandbox](#sandbox); after 30 minutes without access the scheduler stops it.
+  rlimits, empty environment, in the [sandbox](#sandbox); after 30 minutes without access the scheduler stops it.
   In projects of an administrator it may use the network, also for `npm install`; in other projects it may only listen on
   its port. Ægis proxies it under
   `/api/team/live/<id>/<expiry>/<signature>/` (signed, 6 h, CSP `sandbox` without `allow-same-origin`, CORS `*` without
@@ -195,9 +195,13 @@ employee (instances, renaming, see [Local AI](local-ai.md)): `tests/test_lokal_e
 ## Sandbox
 
 Programs from a workspace – run by Kai, by the tests or as a test server – run under the same system account as Ægis. The
-empty environment alone would not keep them away from the databases and the master key. On Linux `aegis/sandbox.py`
-therefore puts them into a Landlock sandbox. It needs neither root nor user namespaces, so it also works inside the
-hardened systemd service and in Docker.
+empty environment alone would not keep them away from the databases and the master key. `aegis/sandbox.py` therefore puts
+them into the sandbox of the system. It limits the damage when a manipulated web page or message talks the AI into running
+something.
+
+### Linux: Landlock
+
+Needs neither root nor user namespaces, so it also works inside the hardened systemd service and in Docker.
 
 | | |
 |---|---|
@@ -206,7 +210,27 @@ hardened systemd service and in Docker.
 | Processes | No signals to other processes (Linux 6.12 or newer), no tracing; a limit on the number of processes. |
 | Not covered | Changing the mode of files (`chmod`) and, without a network namespace, UDP. A program can disturb the service that way, but not read or change its data. |
 
-**Who may run code:** with all of that (Linux 6.12 or newer with Landlock, e.g. Raspberry Pi OS based on Debian 13)
-everyone who may use the team. Otherwise – older Linux, macOS, Windows – only administrators, who can open a terminal on
-the server anyway. For a test server it counts whose project it is. Everybody else gets a message that says why; static
+### macOS: Seatbelt
+
+`aegis/sandbox_mac.py` starts programs with `/usr/bin/sandbox-exec` under a profile that forbids everything except:
+
+| | |
+|---|---|
+| Files | System programs, Homebrew (without its `etc` and `var`), the developer tools and the Python of Ægis are readable, only the temporary folder is writable. Data folder, home folder and other volumes can't be opened. |
+| Network | None, not even UDP or the sockets of other programs. |
+| Processes and apps | No signals to other processes, no look at their environment. No keychain, clipboard, screen, Apple events, `open` or `launchctl`; a limit on the number of processes. |
+| Not covered | macOS has no working limit on memory; only the time limit stops a program that uses too much. |
+
+Apple calls `sandbox-exec` deprecated, and a future macOS could change it. So Ægis tries the sandbox out before the first
+program: a small one attempts all of the above. If anything gets through, only administrators may run code (still in the
+sandbox); if the sandbox doesn't start at all, their programs run without one, and the log says so.
+
+The workflow **Sandbox** (GitHub → Actions, by hand) runs `tests/test_sandbox*.py` on a real macOS: ways out, and whether
+Python, Node, compilers and the like still work inside.
+
+### Who may run code
+
+Where everything is isolated (Linux 6.12 or newer with Landlock, e.g. Raspberry Pi OS based on Debian 13; macOS if the
+trial run holds) everyone who may use the team. Otherwise – e.g. older Linux or Windows – only administrators, who can open
+a terminal on the server anyway. For a test server it counts whose project it is. Everybody else gets a message that says why; static
 pages work everywhere.

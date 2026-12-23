@@ -183,6 +183,11 @@ def test_tools_never_open_up_the_data_folder(tmp_path, monkeypatch):
     monkeypatch.setenv("PATH", str(root / "bin"))
     assert str(root) not in sandbox._readable(("werkzeug",), str(root / "data"))
     assert "/etc" not in sandbox._readable((), str(root / "data"))
+    (tmp_path / ".local" / "bin").mkdir(parents=True)  # ~/.local/share holds keyrings and data of other programs
+    tool.rename(tmp_path / ".local" / "bin" / "werkzeug")
+    monkeypatch.setenv("PATH", str(tmp_path / ".local" / "bin"))
+    folders = sandbox.tool_folders(("werkzeug",), str(root / "data"))
+    assert str(tmp_path / ".local" / "bin") in folders and str(tmp_path / ".local") not in folders
 
 
 def test_unpacking_stops_at_the_limit(core, admin):

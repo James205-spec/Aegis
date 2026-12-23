@@ -9265,5 +9265,14 @@
   "netz.kind.notiz": "Note",
   "netz.kinds.notiz": "Notes",
   "netz.kind.merksatz": "Standing note",
-  "netz.kinds.merksatz": "Standing notes"
+  "netz.kinds.merksatz": "Standing notes",
+  "winter.title": "Winter look",
+  "winter.coming": "Snowfall and winter colors come by themselves, from {from} to {until}. After that your color scheme is back.",
+  "winter.running": "Snowfall and winter colors run until {until}. After that your color scheme is back.",
+  "winter.off": "The winter look is off. Ægis keeps your color scheme in December too.",
+  "winter.mode.an": "With snowfall",
+  "winter.mode.ruhig": "Colors only",
+  "winter.mode.aus": "Off",
+  "winter.preview": "Look at it for 20 seconds",
+  "winter.previewing": "Preview running"
 }

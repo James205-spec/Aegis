@@ -9265,5 +9265,14 @@
   "netz.kind.notiz": "Notiz",
   "netz.kinds.notiz": "Notizen",
   "netz.kind.merksatz": "Merksatz",
-  "netz.kinds.merksatz": "Merksätze"
+  "netz.kinds.merksatz": "Merksätze",
+  "winter.title": "Winter-Design",
+  "winter.coming": "Schneefall und Winterfarben kommen von selbst, vom {from} bis {until}. Danach gilt wieder Ihre Farbwelt.",
+  "winter.running": "Schneefall und Winterfarben laufen bis {until}. Danach gilt wieder Ihre Farbwelt.",
+  "winter.off": "Das Winter-Design ist aus. Ægis bleibt auch im Dezember bei Ihrer Farbwelt.",
+  "winter.mode.an": "Mit Schneefall",
+  "winter.mode.ruhig": "Nur Farben",
+  "winter.mode.aus": "Aus",
+  "winter.preview": "20 Sekunden ansehen",
+  "winter.previewing": "Vorschau läuft"
 }

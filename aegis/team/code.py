@@ -8,8 +8,8 @@ Ausführen (``run``) ist bewusst eingehegt:
   - nur bekannte Sprachen, deren Programm auf dem Rechner installiert ist (Python immer),
   - eigener leerer Ordner als Arbeitsverzeichnis, Umgebung ohne Schlüssel/Variablen von Ægis,
   - Zeitlimit, unter Linux/macOS zusätzlich Grenzen für CPU-Zeit, Speicher, Dateigröße und Prozesse,
-  - unter Linux in der Sandbox (``aegis/sandbox.py``): kein Zugriff auf Daten und Schlüssel von Ægis, kein Netzwerk,
-  - ohne vollständige Sandbox (macOS, Windows, Linux vor 6.12) nur für Administratoren: Das Programm läuft unter demselben
+  - in der Sandbox des Systems (``aegis/sandbox.py``): kein Zugriff auf Daten und Schlüssel von Ægis, kein Netzwerk,
+  - ohne vollständige Sandbox (z. B. Linux vor 6.12) nur für Administratoren: Das Programm läuft unter demselben
     Systemkonto wie Ægis und könnte sonst Schlüssel und Datenbanken lesen,
   - Administratoren können das Ausführen in den Einstellungen abschalten (``team_code_exec``).
 Neue oder geänderte Dateien, die das Programm schreibt, kommen zurück in den Arbeitsplatz (z. B. ein erzeugtes Diagramm).
@@ -244,8 +244,15 @@ def available_languages() -> dict[str, str]:
 
 def _process_limit() -> int:
     """Höchstzahl der Prozesse und Threads dieses Systemkontos: was schon läuft plus Platz für das Programm. Ohne Grenze
-    legt ein Programm, das sich endlos selbst startet, den ganzen Server lahm."""
+    legt ein Programm, das sich endlos selbst startet, den ganzen Server lahm. macOS zählt nur Prozesse, keine Threads."""
     uid, running = os.getuid(), 0
+    if sys.platform == "darwin":
+        try:
+            done = subprocess.run(["/bin/ps", "-axo", "uid="], capture_output=True, text=True, timeout=10)
+        except (OSError, subprocess.SubprocessError):
+            return 0
+        running = done.stdout.split().count(str(uid))
+        return running + 400 if running else 0
     try:
         for name in os.listdir("/proc"):
             if name.isdigit():
@@ -262,7 +269,7 @@ def _process_limit() -> int:
 def _limits(timeout: int):
     if os.name != "posix":
         return None
-    processes = _process_limit() if sys.platform.startswith("linux") else 0
+    processes = _process_limit()
 
     def apply() -> None:  # läuft im Kindprozess vor dem Start
         import resource
@@ -276,8 +283,11 @@ def _limits(timeout: int):
         if sys.platform.startswith("linux"):  # macOS kennt RLIMIT_AS nicht zuverlässig
             try:
                 resource.setrlimit(resource.RLIMIT_AS, (2 * 1024 ** 3, 2 * 1024 ** 3))
-                if processes:
-                    resource.setrlimit(resource.RLIMIT_NPROC, (processes, processes))
+            except (ValueError, OSError):
+                pass
+        if processes:
+            try:
+                resource.setrlimit(resource.RLIMIT_NPROC, (processes, processes))
             except (ValueError, OSError):
                 pass
         os.setsid()
@@ -289,7 +299,8 @@ def _env(home: str) -> dict:
     env = {k: v for k, v in os.environ.items() if k in keep}
     env.update({"HOME": home, "USERPROFILE": home, "TMPDIR": home, "LANG": env.get("LANG") or "C.UTF-8",
                 "PYTHONIOENCODING": "utf-8", "PYTHONDONTWRITEBYTECODE": "1", "GOCACHE": os.path.join(home, ".gocache"),
-                "GOPATH": os.path.join(home, ".go"), "NO_COLOR": "1"})
+                "GOPATH": os.path.join(home, ".go"), "NO_COLOR": "1",
+                "CLANG_MODULE_CACHE_PATH": os.path.join(home, ".cache", "clang")})
     return env
 
 
@@ -410,6 +421,20 @@ def materialize(core: "Core", workspace: str, target_dir: str, files: list[dict]
     return before
 
 
+def _path_of(handle: int, file: Path) -> str:
+    """Wo die geöffnete Datei wirklich liegt – vom System erfragt, nicht aus dem Namen, der inzwischen vertauscht sein kann."""
+    if os.path.isdir("/proc/self/fd"):
+        return os.path.realpath(f"/proc/self/fd/{handle}")
+    if sys.platform == "darwin":
+        import fcntl
+
+        try:
+            return os.fsdecode(fcntl.fcntl(handle, fcntl.F_GETPATH, bytes(1024)).split(b"\0", 1)[0])
+        except OSError:
+            return ""
+    return os.path.realpath(file)
+
+
 def _read_plain(file: Path, root: str, limit: int) -> bytes | None:
     """Inhalt einer Datei, die wirklich in ``root`` liegt. Das Programm bestimmt, was im Ordner steht: Ein Link auf den
     Schlüssel von Ægis darf nicht dazu führen, dass Ægis selbst ihn liest und ins Projekt legt."""
@@ -420,7 +445,7 @@ def _read_plain(file: Path, root: str, limit: int) -> bytes | None:
         return None
     with os.fdopen(handle, "rb") as opened:
         info = os.fstat(handle)
-        where = os.path.realpath(f"/proc/self/fd/{handle}" if os.path.isdir("/proc/self/fd") else file)
+        where = _path_of(handle, file)
         if not stat.S_ISREG(info.st_mode) or info.st_nlink > 1 or not where.startswith(root + os.sep):
             return None
         data = opened.read(limit + 1)

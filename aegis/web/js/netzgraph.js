@@ -8,6 +8,7 @@
 // The picture stands still when nothing happens: the loop ends as soon as the layout has settled and nothing is highlighted.
 // i18n: all texts from the catalog
 import { h, iconPath, zoomK } from './ui.js';
+import { snowStage } from './winter.js';
 
 /** Looks per kind: colour, shape, base radius, icon. The colours (css/netz.css) all come from the colour world of Ægis, so
  *  they are close relatives – shape and symbol tell the kinds apart, colour alone never does. */
@@ -84,6 +85,7 @@ export function createGraph(host, options = {}) {
   graphs.add(self);
   const canvas = h('canvas', { class: 'nz-canvas', 'aria-hidden': 'true' });
   host.append(canvas);
+  const endSnow = snowStage(host);
   const ctx = canvas.getContext('2d');
   const set = { ...DEFAULTS, ...(options.settings || {}) };
   const icons = {};
@@ -657,7 +659,7 @@ export function createGraph(host, options = {}) {
   });
   resize.observe(host);
   const theme = new MutationObserver(readColors);
-  theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-farbwelt', 'data-kontrast', 'style', 'class'] });
+  theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-farbwelt', 'data-winter', 'data-kontrast', 'style', 'class'] });
   const scheme = window.matchMedia('(prefers-color-scheme: light)');
   scheme.addEventListener('change', readColors);
   readColors();
@@ -686,6 +688,6 @@ export function createGraph(host, options = {}) {
     /** For the tests: where a node is on the screen, and whether the picture has come to rest. */
     where(id) { const n = nodes[index.get(id)]; if (!n) return null; const box = canvas.getBoundingClientRect(); const f = box.width / width; return { x: box.left + ((n.x - cam.x) * cam.k + width / 2) * f, y: box.top + ((n.y - cam.y) * cam.k + height / 2) * f, r: n.r * cam.k * f }; },
     state: () => ({ nodes: nodes.length, edges: edges.length, resting: !frame, zoom: cam.k, selected: nodes[selected]?.id || null }),
-    destroy() { remember(); alive = false; cancelAnimationFrame(frame); clearTimeout(press); resize.disconnect(); theme.disconnect(); scheme.removeEventListener('change', readColors); graphs.delete(self); },
+    destroy() { remember(); alive = false; endSnow(); cancelAnimationFrame(frame); clearTimeout(press); resize.disconnect(); theme.disconnect(); scheme.removeEventListener('change', readColors); graphs.delete(self); },
   });
 }

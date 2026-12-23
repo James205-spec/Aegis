@@ -857,6 +857,7 @@ CREATE TABLE IF NOT EXISTS ui_prefs (
     user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     farbwelt TEXT NOT NULL DEFAULT 'aegis',
     sprache TEXT NOT NULL DEFAULT '',
+    winter TEXT NOT NULL DEFAULT 'an',
     updated_at REAL NOT NULL
 );
 -- 3D-Modelle beliebiger Adressen für die Startseite (aegis/adresse3d.py): je Nutzer die zuletzt gebauten, das

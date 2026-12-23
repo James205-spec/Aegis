@@ -49,6 +49,7 @@ import {
 import { stopDrops, watchDrops } from './drops.js';
 import { pageShown, shortcutsDialog, skipLink, watchAccess } from './zugang.js';
 import { applyFarbwelt } from './farben.js';
+import { applyWinter } from './winter.js';
 import { initLanguage, setLanguage, t } from './i18n.js';
 import { watchTalkKey } from './sprechtaste.js';
 import { enablePush, pushSupport, currentSubscription, watchPushMessages } from './push.js';
@@ -1044,6 +1045,7 @@ async function boot() {
   state.user = status.user;
   state.features = status.features || {};
   if (status.user && status.farbwelt) applyFarbwelt(status.farbwelt); // vom Server: auf allen Geräten dieselbe
+  applyWinter(status.winter);  // snow and winter colours in December (aegis/winter.py)
   if (status.user) await adoptLanguage(status.sprache || '');  // also from the server: the same on every device
   document.title = 'Ægis';
   shellKey = '';

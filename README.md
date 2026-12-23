@@ -216,7 +216,7 @@ More screenshots for every area are in [`docs/screenshots`](docs/screenshots).
 | Vault | Connector and wallet credentials are redacted before anything reaches a model. Payments pass a money lock in code; a breach locks the wallet. |
 | Sessions | HttpOnly cookie (`SameSite=Lax`); the database holds only the SHA-256 hash of the token. Cross-origin writes are rejected, strict Content Security Policy. |
 | Apps | Mac and Windows apps bind the backend to 127.0.0.1 only, with a fresh access key at every start. |
-| Programs of the AI team | On Linux they run in a **Landlock sandbox**: no access to databases, keys or other processes, no network connections. Where the system can't isolate them completely, only administrators may run code. |
+| Programs of the AI team | On Linux (**Landlock**) and macOS (**Seatbelt**) they run in a sandbox: no access to databases, keys or other processes, no network connections. Where the system can't isolate them completely, only administrators may run code. |
 | Agent | Tools run with the rights of the requesting account. Web fetches cannot reach the internal network – the address is checked when connecting, not only before. Risky actions need a confirmation in a new message; desktop access needs the *Allow* button. |
 
 > [!IMPORTANT]
@@ -260,7 +260,7 @@ manually before any decision.
 | [Local AI](docs/local-ai.md) · [AI computer](docs/ai-computer.md) · [Fine-tuning](docs/fine-tuning.md) | Models on your own hardware |
 | [E-mail](docs/email.md) · [WhatsApp agent](docs/whatsapp.md) · [Well-being](docs/wellbeing.md) · [AI radar](docs/ai-radar.md) | Daily work |
 | [Terminal](docs/terminal.md) · [Desktop access](docs/desktop-access.md) · [Safety override](docs/safety-override.md) · [Trading](docs/trading.md) | Tools |
-| [Notifications](docs/notifications.md) · [iPhone widget](docs/iphone-widget.md) · [Knowledge net](docs/knowledge-graph.md) · [Knowledge routing](docs/knowledge-routing.md) · [Knowledge search](docs/knowledge-search.md) · [Citation check](docs/citation-check.md) · [Search training](docs/search-training.md) · [Large displays](docs/large-displays.md) | More |
+| [Notifications](docs/notifications.md) · [iPhone widget](docs/iphone-widget.md) · [Knowledge net](docs/knowledge-graph.md) · [Knowledge routing](docs/knowledge-routing.md) · [Knowledge search](docs/knowledge-search.md) · [Citation check](docs/citation-check.md) · [Search training](docs/search-training.md) · [Large displays](docs/large-displays.md) · [Winter look](docs/winter.md) | More |
 | [UI guidelines](docs/ui-guidelines.md) · [UI performance](docs/ui-performance.md) · [Accessibility](docs/accessibility.md) · [Tests](docs/testing.md) | For contributors |
 
 ## Development and tests

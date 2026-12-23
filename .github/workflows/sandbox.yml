@@ -11,7 +11,7 @@ on:
         description: Runner
         default: macos-15
         type: choice
-        options: [macos-14, macos-15, macos-26, windows-2025, windows-2022, ubuntu-24.04]
+        options: [macos-15, macos-26, windows-2025, windows-2022, ubuntu-24.04]
 
 permissions:
   contents: read
@@ -27,6 +27,17 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: python -m pip install -q -r requirements-dev.txt
+      - name: Python inside an app bundle, as in the Mac app
+        if: runner.os == 'macOS'
+        run: |
+          value() { sed -n "s/^ *$1=\"\([^\"$]*\)\".*/\1/p" desktop/macos/build.sh | head -n 1; }
+          RELEASE="$(value PYTHON_RELEASE)"
+          TARBALL="cpython-$(value PYTHON_VERSION)%2B$RELEASE-$(value PYTHON_TRIPLE)-install_only_stripped.tar.gz"
+          curl -fsSL -o python.tar.gz "https://github.com/astral-sh/python-build-standalone/releases/download/$RELEASE/$TARBALL"
+          echo "$(value PYTHON_SHA256)  python.tar.gz" | shasum -a 256 -c -
+          mkdir -p "/Applications/Ægis.app/Contents/Resources"
+          tar -xzf python.tar.gz -C "/Applications/Ægis.app/Contents/Resources"
+          echo "AEGIS_BUNDLED_PYTHON=/Applications/Ægis.app/Contents/Resources/python/bin/python3" >> "$GITHUB_ENV"
       - name: Sandbox tests
         shell: bash
         env:

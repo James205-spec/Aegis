@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import asyncio
 
-from .. import adresse3d, dashboard, farbwelt, feedback, search, sprache, usage, verkehrskameras
+from .. import adresse3d, dashboard, farbwelt, feedback, search, sprache, usage, verkehrskameras, winter
 from .tools import _STR, Tool, ToolContext, _obj
 
 _GROUPS = ", ".join(search.GROUPS)
@@ -55,7 +55,8 @@ async def ueberall_suchen(ctx: ToolContext, query: str, bereiche: list[str] | No
 
 async def startseite(ctx: ToolContext, action: str = "anzeigen", widget: str = "", groesse: str = "",
                      vorlage: str = "", diagrammart: str = "", farbe: str = "", symbol: str = "",
-                     farbwelt_name: str = "", adresse: str = "", sprache_name: str | None = None) -> dict:
+                     farbwelt_name: str = "", adresse: str = "", sprache_name: str | None = None,
+                     winter_modus: str = "") -> dict:
     if action == "adresse":
         return await _adresse(ctx, adresse)
     try:
@@ -72,6 +73,12 @@ async def startseite(ctx: ToolContext, action: str = "anzeigen", widget: str = "
             data = sprache.listing(ctx.core, ctx.user)
             return {"ok": True, "sprachen": sprache.as_text(data), "aktuell": data["current"] or "automatisch",
                     "hinweis": "Die Oberfläche wechselt beim nächsten Öffnen oder Neuladen.",
+                    "link": f"{ctx.core.base_url()}/#/profil"}
+        if action == "winter":
+            if winter_modus.strip():
+                winter.set_mode(ctx.core, ctx.user, winter_modus)
+            return {"ok": True, "winter": winter.as_text(ctx.core, ctx.user), "aktuell": winter.get(ctx.core, ctx.user),
+                    "hinweis": "Die Oberfläche übernimmt das beim nächsten Öffnen oder Neuladen.",
                     "link": f"{ctx.core.base_url()}/#/profil"}
         if action == "darstellung":
             found = dashboard.find_widget(widget)
@@ -121,7 +128,8 @@ async def startseite(ctx: ToolContext, action: str = "anzeigen", widget: str = "
                 data = dashboard.save(ctx.core, ctx.user, items)
             else:
                 return {"fehler": "Unbekannte Aktion."}
-    except (dashboard.DashboardError, farbwelt.FarbweltError, sprache.SpracheError) as exc:
+    except (dashboard.DashboardError, farbwelt.FarbweltError, sprache.SpracheError,
+            winter.WinterError) as exc:
         return {"fehler": str(exc)}
     return {"ok": True, "startseite": dashboard.as_text(data), "link": f"{ctx.core.base_url()}/#/start"}
 
@@ -284,17 +292,21 @@ OVERVIEW_TOOLS: list[Tool] = [
          "Symbol; ohne Werte nennt es die Möglichkeiten. action=farbwelt zeigt oder setzt die Farbwelt der ganzen "
          "Oberfläche (farbwelt_name: Ægis, Ozean, Smaragd, Glut, Amethyst, Rosé, Gold, Polarlicht, Graphit). "
          "action=sprache zeigt oder setzt die Sprache der Oberfläche (sprache_name: Deutsch, English, automatisch). "
+         "action=winter zeigt oder ändert das Winter-Design mit Schneefall, das im Dezember von selbst kommt und geht "
+         "(winter_modus: an, ohne Schnee, aus). "
          "action=adresse baut aus einer beliebigen Adresse (adresse) ein 3D-Modell der Gebäude (OpenStreetMap, in "
          "Deutschland auf dem amtlichen Luftbild), zeigt es im Widget „Adresse in 3D“ und hängt es als Bild an.",
          _obj({"action": {"type": "string", "enum": ["anzeigen", "katalog", "hinzufuegen", "entfernen", "groesse",
                                                      "vorlage", "zuruecksetzen", "darstellung", "farbwelt",
-                                                     "sprache", "adresse"],
+                                                     "sprache", "winter", "adresse"],
                           "default": "anzeigen"},
                "diagrammart": {**_STR, "description": "Diagrammart für action=darstellung, z. B. „Halbring“"},
                "farbe": {**_STR, "description": "Farbe des Widgets für action=darstellung, z. B. „Smaragd“"},
                "symbol": {**_STR, "description": "Symbol des Widgets für action=darstellung, z. B. rocket, flame"},
                "farbwelt_name": {**_STR, "description": "Farbwelt der Oberfläche für action=farbwelt"},
                "sprache_name": {**_STR, "description": "Sprache der Oberfläche für action=sprache"},
+               "winter_modus": {"type": "string", "enum": ["an", "ohne Schnee", "aus"],
+                                "description": "Winter-Design für action=winter"},
                "adresse": {**_STR, "description": "Anschrift für action=adresse, z. B. „Hafenstraße 1, 20457 Hamburg“"},
                "widget": {**_STR, "description": "Name des Widgets, z. B. „KI-Gehirn“"},
                "groesse": {"type": "string", "enum": ["Klein", "Mittel", "Groß", "Breit", "Riesig"]},
