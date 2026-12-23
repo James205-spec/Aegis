@@ -149,83 +149,122 @@ def test_the_container_holds():
 
 
 EXPLORE = r'''
-import os, sys, json, subprocess, traceback, tempfile, socket
+import os, sys, json, subprocess, tempfile, socket, winreg, ctypes
 def t(name, f):
-    try: print(name, '->', repr(f())[:300])
-    except BaseException as e: print(name, '!!', type(e).__name__, str(e)[:300])
-import winreg
+    try: print(name, '->', repr(f())[:400], flush=True)
+    except BaseException as e: print(name, '!!', type(e).__name__, str(e)[:300], flush=True)
 def reg(root, path):
     k = winreg.OpenKey(root, path); return winreg.QueryInfoKey(k)
-t('hkcu env', lambda: reg(winreg.HKEY_CURRENT_USER, 'Environment'))
-t('hkcu soft', lambda: reg(winreg.HKEY_CURRENT_USER, 'Software'))
-t('hkcu root', lambda: reg(winreg.HKEY_CURRENT_USER, ''))
-t('hkcu write', lambda: winreg.CreateKey(winreg.HKEY_CURRENT_USER, r'Software\Microsoft\Windows\CurrentVersion\Run\x'))
-t('temp', lambda: (os.environ.get('TEMP'), os.environ.get('LOCALAPPDATA'), tempfile.gettempdir()))
+def sh(c, **o): 
+    d = subprocess.run(c, capture_output=True, text=True, timeout=12, **o); return d.returncode, d.stdout[-300:], d.stderr[-200:]
 def md():
     d = tempfile.mkdtemp(); open(os.path.join(d, 'a'), 'w').write('x'); return os.listdir(d)
+def udp():
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); return s.sendto(b'x', ('1.1.1.1', 53))
+'''
+LINES = r'''
+t('hkcu env', lambda: reg(winreg.HKEY_CURRENT_USER, 'Environment'))
+t('hkcu soft', lambda: reg(winreg.HKEY_CURRENT_USER, 'Software'))
+t('hkcu ms', lambda: reg(winreg.HKEY_CURRENT_USER, 'Software\\Microsoft\\Windows\\CurrentVersion\\Explorer'))
+t('hkcu write', lambda: winreg.CreateKey(winreg.HKEY_CURRENT_USER, 'Software\\Microsoft\\Windows\\CurrentVersion\\Run\\x'))
+t('temp', lambda: (os.environ.get('TEMP'), os.environ.get('LOCALAPPDATA'), tempfile.gettempdir()))
 t('mkdtemp', md)
 t('tempfile', lambda: tempfile.TemporaryFile().write(b'x'))
-t('sub', lambda: subprocess.run([sys.executable, '-c', 'print(42)'], capture_output=True, text=True))
-t('cmd', lambda: subprocess.run('echo hi & whoami /groups & tasklist', shell=True, capture_output=True, text=True))
-t('ps', lambda: subprocess.run(['powershell','-NoProfile','-c','1+1; Get-Clipboard'], capture_output=True, text=True))
+t('mkdir700', lambda: (os.mkdir('q', 0o700), os.listdir('q')))
+t('users', lambda: os.listdir('C:\\Users')); t('croot', lambda: os.listdir('C:\\')); t('d', lambda: os.listdir('D:\\'))
+t('progdata', lambda: os.listdir('C:\\ProgramData')); t('public', lambda: os.listdir('C:\\Users\\Public'))
+t('tools', lambda: os.listdir('C:\\tools')); t('hosted', lambda: os.listdir('C:\\hostedtoolcache'))
+t('real', lambda: os.path.realpath('main.py'))
 t('nul', lambda: open('NUL','w').write('x'))
 t('ssl', lambda: __import__('ssl').create_default_context())
 t('sqlite', lambda: __import__('sqlite3').connect('a.db').execute('create table x(a)'))
-t('users', lambda: os.listdir('C:\\Users'))
-t('croot', lambda: os.listdir('C:\\'))
-t('d', lambda: os.listdir('D:\\'))
-t('progdata', lambda: os.listdir('C:\\ProgramData'))
-t('public', lambda: os.listdir('C:\\Users\\Public'))
-t('userprofile', lambda: os.listdir(os.environ.get('WINPROFILE', 'C:\\Users\\runneradmin')))
-t('real', lambda: os.path.realpath('main.py'))
-t('inet', lambda: socket.create_connection(('1.1.1.1', 443), 4))
+====
+t('sub', lambda: sh([sys.executable, '-c', 'print(42)']))
+====
+t('cmd', lambda: sh('echo hi', shell=True))
+====
+t('groups', lambda: sh('whoami /groups', shell=True))
+====
+t('tasklist', lambda: sh(['tasklist']))
+====
+t('ps', lambda: sh(['powershell','-NoProfile','-c','1+1']))
+====
+t('ps clip', lambda: sh(['powershell','-NoProfile','-sta', '-c','Get-Clipboard']))
+====
+t('inet', lambda: socket.create_connection(('1.1.1.1', 443), 4)); t('udp', udp)
+t('meta', lambda: socket.create_connection(('168.63.129.16', 80), 4))
+====
 t('dns', lambda: socket.gethostbyname('example.com'))
-def udp():
-    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); return s.sendto(b'x', ('1.1.1.1', 53))
-t('udp', udp)
-import ctypes
+====
 u = ctypes.WinDLL('user32')
-t('clip', lambda: (u.OpenClipboard(None), u.IsClipboardFormatAvailable(13), bool(u.GetClipboardData(13))))
 t('dc', lambda: (u.GetDC(None), u.GetForegroundWindow()))
+t('clip', lambda: (u.OpenClipboard(None), u.IsClipboardFormatAvailable(13), bool(u.GetClipboardData(13))))
+====
 t('asyncio', lambda: __import__('asyncio').run(__import__('asyncio').sleep(0, 5)))
-t('mp', lambda: __import__('multiprocessing').get_context('spawn').Pool(2).map(abs, [-1, -2]) if __name__ == '__main__' else None)
+====
+if __name__ == '__main__': t('mp', lambda: __import__('multiprocessing').get_context('spawn').Pool(2).map(abs, [-1, -2]))
+====
+s = socket.create_server(('127.0.0.1', 0))
+t('self loop', lambda: socket.create_connection(s.getsockname(), 4))
+t('self loop child', lambda: sh([sys.executable, '-c', f'import socket; print(socket.create_connection({s.getsockname()!r}, 4))']))
+====
+t('wmi', lambda: sh(['schtasks', '/create', '/tn', 'xx', '/tr', 'cmd', '/sc', 'once', '/st', '00:00']))
+====
+t('start', lambda: sh('start /wait "" cmd /c echo out > started.txt & type started.txt', shell=True))
+====
+t('pytest', lambda: sh([sys.executable, '-m', 'pytest', '--version']))
 '''
 
 
 @needs_windows
-def test_explore(folder, tmp_path):
-    out = [str(sandbox_windows.probe()), sys.version, sys.executable]
-    def add(name, done):
-        out.append(f"### {name}: {done.returncode}\n{done.stdout}\n{done.stderr[-1500:]}")
-    try:
-        add("offline", contained(folder, EXPLORE))
-        add("network", contained(folder, EXPLORE, network=True))
-        (folder / "a.js").write_text("const fs=require('fs');fs.writeFileSync('n.txt','x');console.log('node ok', process.version, require('./b.js'), require('os').tmpdir());"
-            "console.log(require('child_process').execSync('node -v').toString())")
-        (folder / "b.js").write_text("module.exports=7")
-        def go(cmd, **o):
-            c = sandbox_windows.wrap(cmd, str(folder), "", **o)
-            return subprocess.run(c, cwd=folder, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=100, stdin=subprocess.DEVNULL)
-        add("node", go(["node", "a.js"]))
-        (folder / "package.json").write_text('{"name":"x","dependencies":{"left-pad":"1.3.0"},"scripts":{"start":"node a.js"}}')
-        add("npm i", go(["npm", "install", "--no-audit", "--no-fund"], network=True))
-        add("npm start", go(["npm", "run", "start"]))
-        (folder / "m.c").write_text('#include <stdio.h>\nint main(){puts("c ok");return 3;}')
-        add("gcc", go(["gcc", "-o", "m.exe", "m.c"]))
-        add("c", go([str(folder / "m")]))
-        port = sandbox_windows_run.free_port()
-        (folder / "s.py").write_text("import http.server,os\nhttp.server.test(http.server.SimpleHTTPRequestHandler, port=int(os.environ['PORT']), bind='127.0.0.1')")
-        for net in (False, True):
-            port = sandbox_windows_run.free_port()
-            c = sandbox_windows.wrap([sys.executable, "-I", "s.py"], str(folder), "", port=port, network=net)
-            p = subprocess.Popen(c, cwd=folder, env={**os.environ, "PORT": str(port)}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-            t0 = time.time()
+def test_explore(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    sandbox_windows.probe()
+    subprocess.run(["powershell", "-c", "Set-Clipboard geheim"], timeout=30)
+    n = iter(range(1000))
+
+    def go(cmd, files, limit=60, env=None, **o):
+        where = tmp_path / f"r{next(n)}"
+        where.mkdir()
+        for name, text in files.items():
+            (where / name).write_text(text, encoding="utf-8")
+        c = sandbox_windows.wrap([x.replace("{w}", str(where)) for x in cmd], str(where), "", **o)
+        p = subprocess.Popen(c, cwd=where, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                             env={**os.environ, **(env or {})})
+        t0 = time.time()
+        extra = ""
+        if o.get("port"):
             try:
-                wait_for(port); out.append(f"server net={net} {time.time()-t0:.1f}s {fetch(port, 'b.js')}")
-            except Exception as e:
-                out.append(f"server net={net} {e!r}")
-            p.kill(); out.append(str(p.communicate(timeout=10)[0])[-800:])
-    except Exception as e:
-        import traceback
-        out.append(traceback.format_exc())
-    pytest.fail("\n".join(out)[-24000:], pytrace=False)
+                wait_for(o["port"])
+                extra = f"{time.time() - t0:.1f}s {fetch(o['port'], 'b.js')}"
+            except (Exception, AssertionError) as e:
+                extra = repr(e)
+            p.kill()
+        try:
+            text = p.communicate(timeout=limit)[0]
+        except subprocess.TimeoutExpired:
+            p.kill()
+            text = b"TIMEOUT " + p.communicate()[0]
+        return f"### {cmd[-1][:40]} {o} rc={p.returncode} {time.time() - t0:.1f}s {extra}\n{text.decode('utf-8', 'replace')[-2600:]}"
+
+    a = {"a.js": "const fs=require('fs');fs.writeFileSync('n.txt','x');console.log('node ok',process.version,require('./b.js'),require('os').tmpdir());console.log(require('child_process').execSync('node -v').toString())",
+         "b.js": "module.exports=7",
+         "package.json": '{"name":"x","dependencies":{"left-pad":"1.3.0"},"scripts":{"start":"node a.js"}}'}
+    srv = {"b.js": "7", "s.py": "import http.server,os\nhttp.server.test(http.server.SimpleHTTPRequestHandler, port=int(os.environ['PORT']), bind='127.0.0.1')",
+           "s.js": "require('http').createServer((q,r)=>r.end('js')).listen(process.env.PORT,'127.0.0.1')"}
+    py = [sys.executable, "-I"]
+    jobs = [((py + ["main.py"], {"main.py": EXPLORE + block}), {}) for block in LINES.split("====")]
+    jobs += [((py + ["main.py"], {"main.py": EXPLORE + LINES.split("====")[k]}), {"network": True}) for k in (7, 8)]
+    jobs += [((["node", "a.js"], a), {}), ((["npm", "install", "--no-audit", "--no-fund"], a), {"network": True}),
+             ((["npm", "run", "start"], a), {}), ((["gcc", "-v", "-o", "m.exe", "m.c"], {"m.c": "int main(){return 3;}"}), {}),
+             ((["bash", "x.sh"], {"x.sh": "echo bash ok; ls"}), {}), ((["pwsh", "-NoProfile", "-File", "x.ps1"], {"x.ps1": "1+1"}), {}),
+             ((["go", "run", "x.go"], {"x.go": "package main\nfunc main(){println(5)}"}), {}),
+             ((py + ["-m", "pytest", "-q", "-p", "no:cacheprovider"], {"test_x.py": "def test_a(tmp_path):\n    (tmp_path/'a').write_text('x')\n"}), {})]
+    for net in (False, True):
+        for cmd in (py + ["s.py"], ["node", "s.js"]):
+            port = sandbox_windows_run.free_port()
+            jobs.append(((cmd, srv), {"port": port, "network": net, "env": {"PORT": str(port)}, "limit": 10}))
+    with ThreadPoolExecutor(6) as pool:
+        out = list(pool.map(lambda j: go(*j[0], **j[1]), jobs))
+    left = list(Path(os.environ["LOCALAPPDATA"], "Packages").glob("aegis.*"))
+    pytest.fail("\n".join(out) + f"\nleft {left}", pytrace=False)
