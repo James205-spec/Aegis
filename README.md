@@ -260,7 +260,7 @@ manually before any decision.
 | [Local AI](docs/local-ai.md) · [AI computer](docs/ai-computer.md) · [Fine-tuning](docs/fine-tuning.md) | Models on your own hardware |
 | [E-mail](docs/email.md) · [WhatsApp agent](docs/whatsapp.md) · [Well-being](docs/wellbeing.md) · [AI radar](docs/ai-radar.md) | Daily work |
 | [Terminal](docs/terminal.md) · [Desktop access](docs/desktop-access.md) · [Safety override](docs/safety-override.md) · [Trading](docs/trading.md) | Tools |
-| [Notifications](docs/notifications.md) · [iPhone widget](docs/iphone-widget.md) · [Knowledge net](docs/knowledge-graph.md) · [Knowledge routing](docs/knowledge-routing.md) · [Knowledge search](docs/knowledge-search.md) · [Citation check](docs/citation-check.md) · [Search training](docs/search-training.md) · [Large displays](docs/large-displays.md) · [Winter look](docs/winter.md) | More |
+| [Notifications](docs/notifications.md) · [iPhone widget](docs/iphone-widget.md) · [Knowledge net](docs/knowledge-graph.md) · [Knowledge routing](docs/knowledge-routing.md) · [Knowledge search](docs/knowledge-search.md) · [Citation check](docs/citation-check.md) · [Search training](docs/search-training.md) · [Large displays](docs/large-displays.md) · [Winter look](docs/winter.md) · [Christmas](docs/christmas.md) | More |
 | [UI guidelines](docs/ui-guidelines.md) · [UI performance](docs/ui-performance.md) · [Accessibility](docs/accessibility.md) · [Tests](docs/testing.md) | For contributors |
 
 ## Development and tests

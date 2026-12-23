@@ -59,6 +59,7 @@
       "files": ["aegis/team/**", "aegis/sandbox*.py", "aegis/routers/team.py", "aegis/routers/projects.py", "aegis/agent/team_tools.py", "aegis/agent/code_tools.py", "aegis/web/js/views/team*.js", "aegis/web/js/views/akten.js", "aegis/web/js/views/projekte.js", "aegis/web/js/avatar*.js", "aegis/web/js/mascots.js", "aegis/web/css/team*.css", "aegis/web/css/projekte.css"],
       "flows": ["team", "team-plus", "team-einstieg", "projekte", "kai_schwach", "abbrechen", "osint-auftrag", "glas-team"]
     },
+    "christmas": { "files": ["aegis/weihnachten/**", "aegis/routers/weihnachten.py", "aegis/agent/weihnachten_tools.py", "aegis/web/js/views/weihnachten.js", "aegis/web/css/weihnachten.css"], "flows": ["weihnachten-seiten"] },
     "winter": { "files": ["aegis/winter.py", "aegis/web/js/winter.js", "aegis/web/css/winter.css"], "flows": ["weihnachten"] },
     "startseite": {
       "files": ["aegis/dashboard.py", "aegis/web/js/views/start.js", "aegis/web/js/views/labor.js", "aegis/web/js/widgets.js", "aegis/web/js/widgets3d.js", "aegis/web/js/farben.js", "aegis/web/js/farbwahl.js", "aegis/farbwelt.py", "aegis/web/css/start-grid.css"],

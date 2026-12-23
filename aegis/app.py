@@ -59,6 +59,8 @@ from .routers import zustand as zustand_router
 from .routers import einrichtung as einrichtung_router
 from .routers import netz as netz_router
 from .netz import merken as netz_merken
+from .routers import weihnachten as weihnachten_router
+from .weihnachten import gruesse as weihnachten_gruesse
 from .terminal import sessions as terminal_sessions
 from .security import hash_password, validate_email, validate_password
 from . import geraete_update, selfupdate, sicherung
@@ -289,6 +291,8 @@ def create_app(config: Config | None = None) -> FastAPI:
             core.loops.start("sicherung", lambda: sicherung.backups(core).loop(), idle=21600)
             # Knowledge graph: read finished conversations and remember people, places, topics (aegis/netz/merken.py)
             core.loops.start("wissensnetz", lambda: netz_merken.loop(core), idle=3600)
+            # Christmas: greetings for the Telegram bot, now or at their time (aegis/weihnachten/gruesse.py)
+            core.loops.start("gruesse", lambda: weihnachten_gruesse.loop(core), idle=600)
             # Trading-Sniper (aegis/trading): nur auf dem Server, nur wenn auf der Trading-Seite gestartet
             from .trading.engine import service as trading_service
 
@@ -404,7 +408,7 @@ def create_app(config: Config | None = None) -> FastAPI:
                    team_router, projects_router, navigation_router, overview_router,
                    voice, localai, server_update, zugriff_router, ueberschreibung_router, terminal_router, tresor_router,
                    trading_router, verkehrskameras_router, widget_router, evaluation_router,
-                   sicherung_router, zustand_router, einrichtung_router, netz_router):
+                   sicherung_router, zustand_router, einrichtung_router, netz_router, weihnachten_router):
         app.include_router(module.router)
 
     @app.get("/api/health")

@@ -363,6 +363,46 @@ CREATE TABLE IF NOT EXISTS netz_wa_stand (
     ts REAL NOT NULL DEFAULT 0,
     msg INTEGER NOT NULL DEFAULT 0
 );
+-- Christmas (aegis/weihnachten): opened doors of the advent calendar, gift ideas for people in the knowledge net, and
+-- greetings the Telegram bot delivers (now or at a chosen time).
+CREATE TABLE IF NOT EXISTS advent_doors (
+    id TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    year INTEGER NOT NULL,
+    door INTEGER NOT NULL,
+    opened_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_advent_doors ON advent_doors(user_id, year);
+CREATE TABLE IF NOT EXISTS gift_ideas (
+    id TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    node_id TEXT NOT NULL REFERENCES netz_knoten(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    why TEXT NOT NULL DEFAULT '',
+    occasion TEXT NOT NULL DEFAULT 'weihnachten',
+    price_from INTEGER NOT NULL DEFAULT 0,
+    price_to INTEGER NOT NULL DEFAULT 0,
+    facts TEXT NOT NULL DEFAULT '[]',
+    privat INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'idee',
+    created_at REAL NOT NULL,
+    updated_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_gift_ideas ON gift_ideas(user_id, node_id);
+CREATE TABLE IF NOT EXISTS greetings (
+    id TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    recipient_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL DEFAULT '',
+    text TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'geplant',
+    send_at REAL NOT NULL,
+    sent_at REAL,
+    error TEXT NOT NULL DEFAULT '',
+    created_at REAL NOT NULL,
+    updated_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_greetings ON greetings(status, send_at);
 CREATE TABLE IF NOT EXISTS attachments (
     id TEXT PRIMARY KEY,
     conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,

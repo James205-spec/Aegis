@@ -136,14 +136,16 @@ CATALOG: list[Widget] = [
            "Alles, was im Hintergrund arbeitet, mit Fortschritt – live.", ("s", "m", "l"), "m"),
     Widget("meine_aufgaben", "Meine Aufgaben", "Arbeiten", "tasks", "Deine offenen Aufgaben, Fälliges zuerst.",
            ("s", "m", "l"), "s"),
+    Widget("adventskalender", "Adventskalender", "Arbeiten", "gift", "Das Türchen von heute und wie viele schon offen sind.", ("s", "m"), "m",
+           feature="weihnachten", since=6),
     Widget("module", "Alles in Ægis", "Arbeiten", "spark", "Alle Bereiche als Kacheln.", ("w", "xl"), "w"),
 ]
 BY_ID: dict[str, Widget] = {w.id: w for w in CATALOG}
-CATALOG_VERSION = 5
+CATALOG_VERSION = 6
 # Widgets that come (back) onto existing start pages once: widget, size, up to which saved catalog version. Whoever takes
 # one off again saves the page with the newer version – it then stays away. The radar widget got lost when the page was
 # saved while the radar was off. The knowledge net is new.
-BROUGHT_BACK = (("radar_trend", "m", 3), ("wissensnetz", "l", 4))
+BROUGHT_BACK = (("radar_trend", "m", 3), ("wissensnetz", "l", 4), ("adventskalender", "m", 5))
 
 # Vorlagen: (Widget, Größe)
 PRESETS: dict[str, dict] = {
@@ -160,7 +162,7 @@ PRESETS: dict[str, dict] = {
                          ("aufgaben_status", "s"), ("aktivitaet", "m"), ("akten_verlauf", "m"), ("wissen_umfang", "s"),
                          ("meine_aufgaben", "s"), ("radar_trend", "w")]},
 }
-DEFAULT = [("begruessung", "w"), ("wissensnetz", "l"), ("ki_gehirn", "l"), ("team_orbit", "m"), ("leitstand", "m"), ("radar_trend", "m"),
+DEFAULT = [("begruessung", "w"), ("adventskalender", "m"), ("wissensnetz", "l"), ("ki_gehirn", "l"), ("team_orbit", "m"), ("leitstand", "m"), ("radar_trend", "m"),
            ("team", "w"),
            ("projekte", "w"), ("akten", "m"), ("im_blick", "m"), ("module", "w")]
 
@@ -428,6 +430,13 @@ def dataset_area(row: dict) -> str:
     if _OSINT_HINT.search(f"{row.get('name') or ''} {row.get('description') or ''}"):
         return "osint"
     return ""
+
+
+def _advent(core: "Core", user: dict) -> dict:
+    from .weihnachten import kalender
+
+    state = kalender.status(core, user)
+    return {**state, "next": kalender.next_door(core, user)}
 
 
 def _brain_areas(core: "Core") -> tuple[dict, dict, list[dict]]:
@@ -720,7 +729,7 @@ PROVIDERS: dict[str, Callable[["Core", dict], dict]] = {
     "kosten_anbieter": _usage, "wissen_galaxie": _galaxy, "wissen_umfang": _galaxy, "netz_3d": _network,
     "firmensitz_3d": _site, "aufgaben_status": _tasks, "meine_aufgaben": _tasks, "aktivitaet": _activity,
     "akten_verlauf": _akten, "radar_trend": _radar, "leitstand": _running, "kennzahlen": _kpis,
-    "lieblingskameras": _cams, "wissensnetz": _knowledge_net,
+    "lieblingskameras": _cams, "wissensnetz": _knowledge_net, "adventskalender": _advent,
 }
 
 

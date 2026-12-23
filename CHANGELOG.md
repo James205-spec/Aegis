@@ -5,6 +5,19 @@ itself; Mac and PC fetch it from the Pi – or, without a server, from GitHub �
 [Updates](docs/builds.md)). There is no GitHub build.
 The entries up to 0.82.2 are short summaries.
 
+## 0.163.0 – 2026-12-23
+
+### Christmas: advent calendar, gift ideas, greetings
+
+- **Advent calendar** with 24 tips about Ægis to try right away, in the sidebar and on the start page in December. Missed doors can be
+  opened later, so it is worth starting on 23 December too.
+- **Gift ideas** for people in the knowledge net, with budget, occasion and the facts each idea rests on. Facts marked “local AI
+  only” stay with a local model.
+- **Greetings:** Ægis writes a draft, the user changes and confirms it, the Telegram bot delivers it, now or at a chosen time – to
+  connected Ægis accounts, for everybody else to the own chat for forwarding.
+- All three also in the chat and on Telegram with `/weihnachten`. Details: [docs/christmas.md](docs/christmas.md).
+- **Left out on purpose:** illness, grief, separation and money worries are never shown to the model that writes ideas and greetings.
+
 ## 0.162.0 – 2026-12-23
 
 ### Programs run in a sandbox on Windows too

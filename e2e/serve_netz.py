@@ -3,7 +3,8 @@
 ``POST /e2e/netz`` fills the account of the demo person Robin Falk: remembered people, places, topics and companies with
 facts and links, knowledge bases with documents, chats, dossiers, notes and the AI team, spread over the last four months
 (for the time lapse). ``POST /e2e/lesen`` runs one round of the background reader. ``POST /e2e/whatsapp`` adds three WhatsApp
-chats; a scripted model reads them. No network needed.
+chats; a scripted model reads them. ``POST /e2e/bot`` puts a stand-in for the Telegram bot in place, ``GET /e2e/bot`` lists
+what it sent. No network needed.
 """
 from __future__ import annotations
 
@@ -191,6 +192,27 @@ def main() -> None:
     def fill_whatsapp():
         seed_whatsapp(app.state.core)
         return {"ok": True}
+
+    sent: list[tuple[str, str]] = []
+
+    @app.post("/e2e/bot")
+    def bot():
+        """A stand-in for the Telegram bot; the user and a colleague have connected it (e2e/weihnachten-seiten.mjs)."""
+        core = app.state.core
+
+        async def send_text(chat, text, formatted=True, translate=True):
+            sent.append((str(chat), text))
+
+        core.telegram.send_text = send_text
+        core.telegram.running = True
+        core.db.x("UPDATE users SET telegram_chat_id = '111' WHERE role = 'admin'")
+        core.db.x("INSERT INTO users(email, name, password_hash, role, telegram_chat_id, created_at) VALUES('mara@nordlicht.example', 'Mara Lindholm', '-', "
+                  "'mitarbeiter', '222', ?)", (now(),))
+        return {"ok": True}
+
+    @app.get("/e2e/bot")
+    def bot_sent():
+        return sent
 
     @app.post("/e2e/lesen")
     async def read():

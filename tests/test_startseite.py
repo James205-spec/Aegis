@@ -18,6 +18,9 @@ from aegis.sync import describe
 from .conftest import EMPLOYEE, login_as, make_user
 
 
+DEFAULT = [pair for pair in dashboard.DEFAULT if pair[0] != "adventskalender"]  # only there in December, see tests/test_weihnachten.py
+
+
 def _core(client):
     return client.app.state.core
 
@@ -34,7 +37,7 @@ def _widgets(data):
 def test_default_layout_and_catalog(admin):
     data = admin.get("/api/start/layout").json()
     assert data["custom"] is False
-    assert _widgets(data) == [w for w, _ in dashboard.DEFAULT]
+    assert _widgets(data) == [w for w, _ in DEFAULT]
     assert {"3D-Ansichten", "Diagramme", "Arbeiten"} == {w["category"] for w in data["catalog"]}
     ids = {w["id"] for w in data["catalog"]}
     assert {"ki_gehirn", "team_orbit", "kosten_3d", "wissen_galaxie", "netz_3d", "kosten_verlauf"} <= ids
@@ -103,7 +106,7 @@ def test_presets_add_remove_reset(admin):
     data = dashboard.remove(core, user, "netz_3d")
     assert "netz_3d" not in _widgets(data)
     data = admin.delete("/api/start/layout").json()
-    assert data["custom"] is False and _widgets(data) == [w for w, _ in dashboard.DEFAULT]
+    assert data["custom"] is False and _widgets(data) == [w for w, _ in DEFAULT]
 
 
 def test_new_widgets_are_marked_not_added(admin, monkeypatch):

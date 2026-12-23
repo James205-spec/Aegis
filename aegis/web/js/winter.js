@@ -159,6 +159,27 @@ export function previewWinter(ms = 20000, done = null) {
   draw();
 }
 
+/** The extras behind two doors of the advent calendar (views/weihnachten.js): golden snow, shooting stars. */
+let surprise = 0;
+export function winterSurprise(kind) {
+  if (still()) return;
+  clearInterval(surprise);
+  if (kind === 'gold') {
+    root.dataset.ueberraschung = 'gold';
+    previewWinter(30000, () => { delete root.dataset.ueberraschung; if (endPage) useColor(); });
+    return;
+  }
+  let left = 14;
+  surprise = setInterval(() => {
+    const sky = document.querySelector('.aurora');
+    if (!sky || (left -= 1) < 0) { clearInterval(surprise); return; }
+    const star = document.createElement('i');
+    star.className = 'sternschnuppe'; star.style.left = `${Math.random() * 75}%`; star.style.top = `${Math.random() * 45}%`;
+    star.addEventListener('animationend', () => star.remove());
+    sky.append(star);
+  }, 900);
+}
+
 // Midnight: checked every minute and when the window comes back (a sleeping computer wakes up on another day)
 clearInterval(clock);
 clock = setInterval(draw, 60000);

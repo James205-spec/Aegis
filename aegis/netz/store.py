@@ -365,6 +365,7 @@ def merge(core: "Core", user_id: int, keep_id: str, gone_id: str) -> dict:
             source(core, user_id, keep_id, row["conversation_id"], row["created_at"])
         for row in core.db.q("SELECT chat_id, created_at FROM netz_wa_quellen WHERE node_id = ?", (gone_id,)):
             chat_source(core, user_id, keep_id, row["chat_id"], row["created_at"])
+        core.db.x("UPDATE gift_ideas SET node_id = ? WHERE node_id = ?", (keep_id, gone_id))
         names = _alias_list(keep["name"], [*keep["aliases"], *([] if keep["kind"] == "ich" else names_of(gone))])
         core.db.x("UPDATE netz_knoten SET aliases = ?, summary = ?, privat = ?, mentions = mentions + ?, updated_at = ? "
                   "WHERE id = ?", (json.dumps(names, ensure_ascii=False), keep["summary"] or gone["summary"],
@@ -379,7 +380,7 @@ def forget(core: "Core", user_id: int, node_id: str, *, block: bool = False) -> 
     with core.db.tx():
         if block and row["kind"] != "ich":
             for table, column in (("netz_fakten", "node_id"), ("netz_quellen", "node_id"), ("netz_wa_quellen", "node_id"),
-                                  ("netz_kanten", "a"), ("netz_kanten", "b")):
+                                  ("netz_kanten", "a"), ("netz_kanten", "b"), ("gift_ideas", "node_id")):
                 core.db.x(f"DELETE FROM {table} WHERE {column} = ?", (node_id,))
             core.db.x("UPDATE netz_knoten SET status = 'gesperrt', summary = '', mentions = 0, updated_at = ? WHERE id = ?",
                       (now(), node_id))

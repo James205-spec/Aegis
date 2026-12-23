@@ -92,7 +92,7 @@ CATEGORIES = {  # kurz halten: der Katalog steht in jeder Anfrage
     "Büro": "Rechnen, Fristen, Dateien, Diagramme, Tabellen, Termine",
     "Wissen": "Dokumente ablegen, Datenbanken verwalten",
     "Gedächtnis": "Merken, Notizen, Erinnerungen, Wissensnetz, alte Gespräche, Überall-Suche",
-    "Persönlich": "Mein Tag, Mitteilungen, Profil, Seitenleiste",
+    "Persönlich": "Mein Tag, Mitteilungen, Profil, Seitenleiste, Geschenkideen, Grüße, Adventskalender",
     "Automatisierung": "Geplante Aufträge",
     "OSINT": "Firmen, Domains, Personen prüfen, Tiefenrecherche",
     "WhatsApp": "Kontakte, Chats, Entwürfe",
@@ -122,7 +122,7 @@ TRIGGERS = {
                   r"find\w* alles",
     "Persönlich": r"mein tag|was steht (?:heute )?an|profil|mitteilung|benachrichtig|telegram|push|"
                   r"gespräch\w* (?:lösch|umbenenn|archivier)|seitenleiste|linke\w* (?:spalte|leiste)|navigation|startseite|widget|"
-                  r"dashboard",
+                  r"dashboard|weihnacht|advent|türchen|geschenk|schenken|\bgr(?:u|ü)(?:ß|ss)|gratulier|glückw",
     "Automatisierung": r"jeden|täglich|wöchentlich|monatlich|auftrag|aufträge|später|morgen früh|erinner",
     "OSINT": r"recherch|osint|firma|firmen|lieferant|domain|website|impressum|personenprüf|person (?:über)?prüf|"
              r"prüf\w* (?:die |den |das )?(?:person|ip)|\bakte|handelsregister|tiefen|stundenlang|deep ?research|"

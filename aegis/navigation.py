@@ -35,6 +35,7 @@ def features(core: "Core", user: dict | None) -> dict:
     """Welche abschaltbaren Bereiche dieser Nutzer sieht (dieselben Schalter wie in ``/api/auth/status``)."""
     from .osint import service as osint_service
     from .social import store as social_store
+    from .weihnachten import in_season
 
     return {"osint": bool(user) and osint_service.allowed(core, user), "push": core.push.enabled(),
             "whatsapp": social_store.allowed(core, user),
@@ -42,6 +43,7 @@ def features(core: "Core", user: dict | None) -> dict:
             "radar": core.radar is not None and core.radar.allowed(user),
             "finetune": core.finetune is not None and core.finetune.allowed(user),
             "lokal": core.get("ai_mode") == "lokal",
+            "weihnachten": bool(user) and in_season(),
             "trading": bool(user) and user.get("role") == "admin"}
 
 
@@ -71,6 +73,8 @@ CATALOG: list[NavEntry] = [
     NavEntry("wissen", "Wissen", "book", "#/wissen", "Arbeiten", "Wissensdatenbanken: Dokumente hochladen, durchsuchen, Quellen prüfen."),
     NavEntry("netz", "Wissensnetz", "network", "#/netz", "Arbeiten",
              "Alles, was Ægis weiß und sich merkt, als Netz zum Anklicken: Personen, Orte, Themen, Datenbanken."),
+    NavEntry("weihnachten", "Weihnachten", "gift", "#/weihnachten", "Persönlich",
+             "Adventskalender, Geschenkideen aus dem Wissensnetz und persönliche Grüße über Telegram.", feature="weihnachten"),
     NavEntry("recherche", "Recherche", "radar", "#/recherche", "Recherche", "Firmen, Personen, Domains und IPs prüfen (OSINT).", feature="osint"),
     NavEntry("whatsapp", "WhatsApp", "bubbles", "#/whatsapp", "Kommunikation", "WhatsApp-Agent: Kontakte, Schreibstil, Entwürfe.", feature="whatsapp"),
     NavEntry("mails", "E-Mails", "mail", "#/mails", "Kommunikation",

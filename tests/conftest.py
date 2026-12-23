@@ -24,6 +24,9 @@ from aegis.telegram import TelegramBot
 # Finished trainings become GGUF files with llama.cpp – in tests with stand-ins that write small files
 os.environ.setdefault("AEGIS_LLAMA_CPP", str(Path(__file__).resolve().parents[1] / "e2e" / "fake_llama_cpp"))
 
+# The winter look and the Christmas page come in December by themselves: the tests see the same app all year round
+os.environ.setdefault("AEGIS_WINTER", "aus")
+
 ADMIN = {"name": "Ada Admin", "email": "admin@firma.de", "password": "Sehr-Geheim-2026"}
 EMPLOYEE = {"name": "Max Mitarbeiter", "email": "max@firma.de", "password": "Auch-Geheim-2026"}
 MANAGER = {"name": "Lea Leitung", "email": "lea@firma.de", "password": "Team-Geheim-2026"}

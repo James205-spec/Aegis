@@ -158,7 +158,7 @@ code { font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; 
 .icon-btn:hover { background: var(--glass-2); color: var(--text); }
 .link { background: none; border: 0; padding: 0; color: var(--accent); display: inline-flex; align-items: center; gap: 5px; font-size: inherit; }
 .link:hover { text-decoration: underline; }
-input[type="text"], input[type="email"], input[type="password"], input[type="search"], input[type="url"], input[type="date"], input[type="time"], select, textarea {
+input[type="text"], input[type="email"], input[type="password"], input[type="search"], input[type="url"], input[type="date"], input[type="time"], input[type="datetime-local"], select, textarea {
   width: 100%; min-height: 40px; padding: 9px 12px; border-radius: 12px; border: 1px solid var(--border);
   background: color-mix(in srgb, var(--glass-2) 70%, transparent); color: var(--text); transition: border-color .15s, box-shadow .15s;
 }
@@ -1359,7 +1359,7 @@ html.ios-kurz .aurora { background: var(--bg); }
 }
 /* Touch-Geräte: größere Ziele, 16 px in Eingabefeldern (sonst zoomt iOS beim Antippen), Aktionen ohne Hover */
 @media (hover: none) and (pointer: coarse) {
-  input[type="text"], input[type="email"], input[type="password"], input[type="search"], input[type="url"], input[type="date"], input[type="time"],
+  input[type="text"], input[type="email"], input[type="password"], input[type="search"], input[type="url"], input[type="date"], input[type="time"], input[type="datetime-local"],
   select, textarea, .composer textarea, .conv-search, .rail .inline-form input { font-size: 16px; }
   .icon-btn { width: 40px; height: 40px; }
   .nav-item { padding: 11px 12px; }

@@ -117,7 +117,7 @@ def test_nav_prefs_sync_between_devices(core):
 
 def test_auth_status_features_unchanged(admin):
     feats = admin.get("/api/auth/status").json()["features"]
-    assert set(feats) == {"osint", "push", "whatsapp", "mail", "radar", "finetune", "lokal", "trading"}
+    assert set(feats) == {"osint", "push", "whatsapp", "mail", "radar", "finetune", "lokal", "trading", "weihnachten"}
 
 
 def test_chat_tool_adjusts_sidebar(admin, core):

@@ -311,6 +311,7 @@ export async function renderNetz(main, query = new URLSearchParams()) {
       { label: t('netz.edit'), icon: 'edit', run: () => editNode(node) },
       { label: t('netz.connect'), icon: 'plug', run: () => connect(node) },
       { label: t('netz.merge'), icon: 'layers', run: () => merge(node) },
+      ...(node.kind === 'person' ? [{ label: t('netz.gifts'), icon: 'gift', run: () => navigate(`#/weihnachten/geschenke?k=${encodeURIComponent(ref)}`) }] : []),
       { label: locked ? t('netz.unlock') : t('netz.lock'), icon: 'lock', run: () => act(() => patch(`/netz/knoten/${encodeURIComponent(ref)}`, { private: !locked }), locked ? t('netz.unlocked') : t('netz.locked')) },
       { label: t('netz.forget'), icon: 'trash', danger: true, run: () => forget(node) },
     ] });

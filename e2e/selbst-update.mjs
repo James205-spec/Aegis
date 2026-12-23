@@ -173,10 +173,12 @@ try {
 
   await step('Mac-App zeigt den Stand des Pi', async () => {
     await page.goto(MAC);
+    await page.locator('input[type=password], textarea').first().waitFor();  // isVisible() below does not wait
     if (await page.getByLabel('E-Mail-Adresse').isVisible().catch(() => false)) {
       await page.getByLabel('E-Mail-Adresse').fill(ADMIN.email);
       await page.getByLabel('Passwort').fill(ADMIN.password);
       await page.getByRole('button', { name: 'Anmelden' }).click();
+      await page.locator('.composer, textarea').first().waitFor();
     }
     await page.goto(`${MAC}/#/einstellungen?tab=server`);
     await page.getByRole('heading', { name: /Abgleich mit/ }).waitFor();

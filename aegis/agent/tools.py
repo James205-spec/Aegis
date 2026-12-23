@@ -2484,6 +2484,9 @@ TOOLS.extend(OVERVIEW_TOOLS)
 from .netz_tools import NETZ_TOOLS  # noqa: E402 – knowledge graph: people, places, topics (aegis/netz)
 
 TOOLS.extend(NETZ_TOOLS)
+from .weihnachten_tools import WEIHNACHTEN_TOOLS  # noqa: E402 – advent calendar, gift ideas, greetings (aegis/weihnachten)
+
+TOOLS.extend(WEIHNACHTEN_TOOLS)
 from .mail_tools import MAIL_TOOLS  # noqa: E402 – E-Mails vom Mac/PC: Rechnungen und Aufgaben (aegis/mail)
 
 TOOLS.extend(MAIL_TOOLS)

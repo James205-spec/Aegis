@@ -672,6 +672,14 @@ class TelegramBot:
             await self.send_text(chat_id, await netz_telegram.answer(self.core, user, argument), False)
             return
 
+        if command in ("/weihnachten", "/advent"):
+            from .weihnachten import telegram as weihnachten_telegram
+
+            first, *texts = await weihnachten_telegram.answer(self.core, user, argument)
+            await self.send_text(chat_id, first, False)
+            for text in texts:  # the greeting itself, ready to forward: never translated or decorated
+                await self.send_text(chat_id, text, False, False)
+            return
         if command in ("/suche", "/suchen"):
             await self._search_command(chat_id, user, argument)
             return

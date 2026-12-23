@@ -34,6 +34,7 @@ import { renderVerbrauch } from './views/verbrauch.js';
 import { renderEinrichten } from './views/einrichten.js';
 import { renderZustand } from './views/zustand.js';
 import { renderNetz } from './views/netz.js';
+import { renderWeihnachten } from './views/weihnachten.js';
 import { forgetPlaces } from './netzgraph.js';
 import { renderLive } from './views/live.js';
 import { liveButton } from './leitstand.js';
@@ -962,6 +963,10 @@ async function route() {
     }
     else if (view === 'netz') {
       const cleanup = await renderNetz(main, query);
+      if (main.isConnected) state.cleanup = cleanup; else cleanup?.();
+    }
+    else if (view === 'weihnachten') {
+      const cleanup = await renderWeihnachten(main, parts.slice(1), query);
       if (main.isConnected) state.cleanup = cleanup; else cleanup?.();
     }
     else if (view === 'benutzer') await renderUsers(main);

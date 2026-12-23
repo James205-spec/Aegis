@@ -633,6 +633,14 @@ function myTasks({ data }) {
   return taskList(data.open || []);
 }
 
+/** Advent calendar: the door that is next, or that everything is open for today. */
+function advent({ data }) {
+  const next = data.next;
+  return h('a', { class: `xm-widget ${next ? '' : 'done'}`, href: '#/weihnachten' }, h('span', { class: 'xm-widget-door' }, next ? String(next) : icon('check', 34)),
+    h('span', {}, h('strong', {}, next ? t(next === data.today ? 'xmas.widgetToday' : 'xmas.widgetMissed') : t('xmas.widgetDone')), h('small', {}, t('xmas.widgetCount', { n: String(data.opened) })),
+      h('span', { class: 'xm-dots', 'aria-hidden': 'true' }, (data.doors || []).map((d) => h('i', { class: d.opened ? 'on' : '' })))));
+}
+
 function activity({ data, item }) {
   return heatmap(data.days || [], variantOf(item, 'kalender'));
 }
@@ -825,6 +833,7 @@ export const RENDER = lazy(() => ({
   projekte: { render: projectList, needs: 'projects', link: [t('widgets.alleProjekte'), '#/projekte'] },
   leitstand: { render: running },
   meine_aufgaben: { render: myTasks, link: [t('widgets.alle'), '#/aufgaben'] },
+  adventskalender: { render: advent, link: [t('common.open'), '#/weihnachten'] },
   module: { render: modules, needs: 'none' },
 }));
 
