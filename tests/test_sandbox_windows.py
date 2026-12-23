@@ -197,7 +197,7 @@ __import__('time').sleep(3)
 
 
 @needs_windows
-def test_explore(tmp_path):
+def test_explore(tmp_path, capsys):
     from concurrent.futures import ThreadPoolExecutor
     sandbox_windows.probe()
     subprocess.run(["powershell", "-c", "Set-Clipboard geheim"], timeout=30)
@@ -248,18 +248,14 @@ def test_explore(tmp_path):
           ((["node", "a.js"], a), {}), ((["npm", "run", "start"], a), {}), ((["npm", "install"], a), {"network": True}),
           ((["pwsh", "-NoProfile", "-File", "x.ps1"], c), {}), ((["php", "x.php"], c), {}), ((["Rscript", "x.r"], c), {}), ((["java", "X.java"], c), {}),
           ((["node", "s.js"], srv), {"port": 58000, "env": {"PORT": "58000"}})]
-    jobs = m + [(x, {**o, "env": {**o.get("env", {}), "AEGIS_X": "w32"}}) for x, o in m]
-    there = []
-    for block in ("t0",):
-        d = tmp_path / "plain"
-        d.mkdir()
-        for name, text in a.items():
-            (d / name).write_text(text)
-        import shutil
-        for cmd in (["node", "a.js"], ["npm", "run", "start"], ["npm", "install"]):
-            t0 = time.time()
-            subprocess.run([shutil.which(cmd[0]), *cmd[1:]], cwd=d, env=code._env(str(d)), capture_output=True, stdin=subprocess.DEVNULL)
-            there.append((cmd, round(time.time() - t0, 1)))
+    ve = tmp_path / "ve"
+    subprocess.run([sys.executable, "-m", "venv", "--without-pip", str(ve)])
+    sandbox_windows._readable(str(ve))
+    m.append((([str(ve / "Scripts" / "python.exe"), "-c", "import subprocess,sys; print(sys.prefix, subprocess.run([sys.executable,'-c','print(5)'],capture_output=True))"], {}), {}))
+    ui = {"AEGIS_X": "ui"}
+    jobs = [(x, {**o, "env": {**o.get("env", {}), **ui}}) for x, o in m]
+    there = [subprocess.run(["powershell", "-c", "(Get-Acl HKCU:\\Environment).Sddl; (Get-Acl HKCU:\\Software).Sddl"], capture_output=True, text=True).stdout]
+    print("captured")
     for net in ():
         for cmd in (py + ["s.py"], ["node", "s.js"]):
             port = sandbox_windows_run.free_port()
@@ -267,4 +263,4 @@ def test_explore(tmp_path):
     with ThreadPoolExecutor(1) as pool:
         out = list(pool.map(lambda j: go(*j[0], **j[1]), jobs))
     left = list(Path(os.environ["LOCALAPPDATA"], "Packages").glob("aegis.*"))
-    pytest.fail(str(list(there)) + "\n".join(out) + f"\nleft {left}", pytrace=False)
+    pytest.fail(str(list(there)) + "\n".join(out) + f"\nleft {left} {capsys.readouterr().out}", pytrace=False)

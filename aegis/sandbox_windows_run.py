@@ -12,6 +12,7 @@ import ctypes
 import hashlib
 import json
 import os
+import re
 import shutil
 import socket
 import struct
@@ -132,7 +133,7 @@ if os.name == "nt":
                                       wintypes.DWORD, ctypes.c_void_p]
     advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW.argtypes = [
         wintypes.LPCWSTR, wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p), ctypes.c_void_p]
-    advapi32.GetSecurityDescriptorSacl.argtypes = [ctypes.c_void_p] * 4
+    advapi32.GetSecurityDescriptorDacl.argtypes = [ctypes.c_void_p] * 4
     advapi32.FreeSid.argtypes = [ctypes.c_void_p]
     advapi32.ConvertStringSidToSidW.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(ctypes.c_void_p)]
     advapi32.GetNamedSecurityInfoW.argtypes = [wintypes.LPCWSTR, ctypes.c_int, wintypes.DWORD, ctypes.c_void_p,
@@ -145,7 +146,7 @@ if os.name == "nt":
     advapi32.ConvertSecurityDescriptorToStringSecurityDescriptorW.argtypes = [
         ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD, ctypes.POINTER(wintypes.LPWSTR), ctypes.c_void_p]
 
-FILE_OBJECT, REGISTRY_KEY, DACL, LABEL = 1, 4, 4, 0x10
+FILE_OBJECT, REGISTRY_KEY, DACL = 1, 4, 4
 
 
 def in_use(name: str) -> bool:
@@ -207,16 +208,20 @@ def _descriptor(text: str) -> ctypes.c_void_p:
 
 
 def hide_key(key: str) -> None:
-    """Closes a registry key to everything that runs at a lower level than normal programs, as every container does.
-    Such a label is separate from the permissions: who else may use the key stays as it is."""
-    descriptor = _descriptor("S:(ML;CI;NRNWNX;;;ME)")
-    try:
-        present, label, default = wintypes.BOOL(), ctypes.c_void_p(), wintypes.BOOL()
-        _check(advapi32.GetSecurityDescriptorSacl(descriptor, ctypes.byref(present), ctypes.byref(label),
-                                                  ctypes.byref(default)))
-        _status(advapi32.SetNamedSecurityInfoW(key, REGISTRY_KEY, LABEL, None, None, None, label))
-    finally:
-        kernel32.LocalFree(descriptor)
+    """Closes a registry key to containers. A label or an entry that forbids it is not enough: Windows skips both where
+    an entry lets every app in. So exactly these entries go, and the key no longer inherits them."""
+    descriptor, text = ctypes.c_void_p(), wintypes.LPWSTR()
+    _status(advapi32.GetNamedSecurityInfoW(key, REGISTRY_KEY, DACL, None, None, None, None, ctypes.byref(descriptor)))
+    _check(advapi32.ConvertSecurityDescriptorToStringSecurityDescriptorW(descriptor, 1, DACL, ctypes.byref(text), None))
+    entries = re.findall(r"\([^()]*\)", text.value or "")
+    others = [entry for entry in entries if not re.search(r";(AC|S-1-15-[23]-[\d-]+)\)$", entry)]
+    print(text.value, others)
+    if len(others) in (0, len(entries)):
+        return
+    changed = _descriptor("D:P" + "".join(others))
+    present, dacl, default = wintypes.BOOL(), ctypes.c_void_p(), wintypes.BOOL()
+    _check(advapi32.GetSecurityDescriptorDacl(changed, ctypes.byref(present), ctypes.byref(dacl), ctypes.byref(default)))
+    _status(advapi32.SetNamedSecurityInfoW(key, REGISTRY_KEY, DACL | 0x80000000, None, None, dacl, None))
 
 
 def own_desktop(name: str, sid: str) -> int:
@@ -264,6 +269,9 @@ class Container:
         limits.flags = 0x2000 | 0x8 | 0x200 | 0x400
         limits.processes, limits.job_memory = spec["processes"], spec["memory"]
         _check(kernel32.SetInformationJobObject(self.job, 9, ctypes.byref(limits), ctypes.sizeof(limits)))
+        # none of: windows of others, clipboard, display settings, desktops, shutting down
+        if os.environ.get("AEGIS_X") == "ui":
+            _check(kernel32.SetInformationJobObject(self.job, 4, ctypes.byref(wintypes.DWORD(0xFF)), 4))
 
     def start(self, cmd: list[str], stdin: int, stdout: int, stderr: int) -> int:
         """Starts a program in the container; only these three handles are passed on. Returns the process handle."""
@@ -273,8 +281,6 @@ class Container:
         handles = (wintypes.HANDLE * len(streams))(*streams)
         jobs = (wintypes.HANDLE * 1)(self.job)
         wanted = [(0x20009, self.capabilities), (0x2000D, jobs)] + ([(0x20002, handles)] if streams else [])
-        if os.environ.get("AEGIS_X") == "w32":
-            wanted.append((0x20007, ctypes.c_uint64(1 << 28)))
         size = ctypes.c_size_t()
         kernel32.InitializeProcThreadAttributeList(None, len(wanted), 0, ctypes.byref(size))
         attributes = ctypes.create_string_buffer(size.value)

@@ -43,7 +43,7 @@ jobs:
         env:
           PYTHONUTF8: "1"
         run: |
-          python -m pytest -q -rs --tb=short tests/test_sandbox*.py > result.txt 2>&1 || true
+          python -m pytest -q -rs --tb=short tests/test_sandbox_windows.py > result.txt 2>&1 || true
           cat result.txt
           # The log can't be read by everybody: the end of it as an annotation
           python - <<'PY'
