@@ -317,7 +317,8 @@ CREATE TABLE IF NOT EXISTS netz_kanten (
     label TEXT NOT NULL DEFAULT '',
     privat INTEGER NOT NULL DEFAULT 0,
     origin TEXT NOT NULL DEFAULT 'ki',
-    created_at REAL NOT NULL
+    created_at REAL NOT NULL,
+    quelle TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_netz_kanten ON netz_kanten(user_id);
 CREATE TABLE IF NOT EXISTS netz_quellen (
@@ -339,7 +340,28 @@ CREATE TABLE IF NOT EXISTS netz_prefs (
     auto INTEGER NOT NULL DEFAULT 1,
     seit REAL NOT NULL,
     nachholen INTEGER NOT NULL DEFAULT 0,
-    updated_at REAL NOT NULL
+    updated_at REAL NOT NULL,
+    whatsapp INTEGER NOT NULL DEFAULT 0,
+    wa_lauf INTEGER NOT NULL DEFAULT 0,
+    wa_offen INTEGER NOT NULL DEFAULT 0
+);
+-- Which WhatsApp chat an entry comes from, and how far each chat has been read (aegis/netz/whatsapp.py). The reading
+-- position holds message numbers of this database and is not synced.
+CREATE TABLE IF NOT EXISTS netz_wa_quellen (
+    id TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    node_id TEXT NOT NULL REFERENCES netz_knoten(id) ON DELETE CASCADE,
+    chat_id TEXT NOT NULL REFERENCES social_chats(id) ON DELETE CASCADE,
+    created_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_netz_wa_quellen ON netz_wa_quellen(user_id, chat_id);
+CREATE TABLE IF NOT EXISTS netz_wa_stand (
+    chat_id TEXT PRIMARY KEY REFERENCES social_chats(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    fertig INTEGER NOT NULL DEFAULT 0,
+    grenze INTEGER NOT NULL DEFAULT 0,
+    ts REAL NOT NULL DEFAULT 0,
+    msg INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS attachments (
     id TEXT PRIMARY KEY,

@@ -189,10 +189,13 @@ def update_contact(core: Core, user: dict, contact_id: str, **fields) -> dict:
 def delete_contact(core: Core, user: dict, contact_id: str) -> dict:
     """Löscht alles zu einem Kontakt: Einzelchats mit allen Nachrichten und Medien, seine Nachrichten in Gruppen,
     die KI-Einschätzung, Entwürfe und die Gespräche über ihn."""
+    from ..netz import whatsapp as netz
+
     row = contact_row(core, user, contact_id)
     aliases = json.loads(row["aliases"] or "[]")
     with core.db.tx():
         chats = core.db.q("SELECT id FROM social_chats WHERE contact_id = ?", (contact_id,))
+        netz.forget_chats(core, user["id"], [c["id"] for c in chats], row)  # what the knowledge graph learned from them
         messages = sum(core.db.val("SELECT count(*) FROM social_messages WHERE chat_id = ?", (c["id"],)) or 0
                        for c in chats)
         group_removed = 0
@@ -220,7 +223,10 @@ def delete_contact(core: Core, user: dict, contact_id: str) -> dict:
 def delete_everything(core: Core, user: dict) -> dict:
     counts = {"contacts": core.db.val("SELECT count(*) FROM social_contacts WHERE user_id = ?", (user["id"],)),
               "chats": core.db.val("SELECT count(*) FROM social_chats WHERE user_id = ?", (user["id"],))}
+    from ..netz import whatsapp as netz
+
     with core.db.tx():
+        netz.forget_all(core, user["id"])
         core.db.x("DELETE FROM conversations WHERE user_id = ? AND social_contact_id IS NOT NULL", (user["id"],))
         core.db.x("DELETE FROM social_chats WHERE user_id = ?", (user["id"],))
         core.db.x("DELETE FROM social_contacts WHERE user_id = ?", (user["id"],))
@@ -262,8 +268,11 @@ def _forget_sources(core: Core, chat_ids: list[str]) -> None:
 
 
 def delete_chat(core: Core, user: dict, chat_id: str) -> None:
+    from ..netz import whatsapp as netz
+
     row = chat_row(core, user, chat_id)
     _forget_sources(core, [row["id"]])
+    netz.forget_chats(core, user["id"], [row["id"]])
     core.db.x("DELETE FROM social_chats WHERE id = ?", (row["id"],))
     core.audit("social_chat_deleted", row["kind"], user)
 

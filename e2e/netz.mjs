@@ -1,6 +1,6 @@
 // Browser test of the knowledge net: page (graph, details, search, filters, forces, time lapse, list), what the chat remembers,
 // the start page widget, and the phone.
-//   node e2e/netz.mjs   → screenshots 1610–1617
+//   node e2e/netz.mjs   → screenshots 1610–1619
 // People and companies are invented (e2e/serve_netz.py), no network needed.
 import { spawn } from 'node:child_process';
 import { mkdtempSync, mkdirSync } from 'node:fs';
@@ -58,7 +58,7 @@ try {
   watch(page);
   const shot = async (name, p = page) => { await p.waitForTimeout(400); await p.screenshot({ path: join(SHOTS, `${name}.png`) }); };
   const graphState = (p = page) => p.evaluate(() => document.querySelector('.nz-graph').graph.state());
-  const rest = (p = page) => p.waitForFunction(() => document.querySelector('.nz-graph')?.graph?.state().resting, null, { timeout: 25000 });
+  const rest = (p = page) => p.waitForFunction(() => { const net = document.querySelector('.nz-graph')?.graph; return net?.state().resting && Number.isFinite(net.where('ich')?.x); }, null, { timeout: 25000 });
   const idOf = (name, p = page) => p.evaluate(async (wanted) => (await (await fetch('/api/netz')).json()).nodes.find((n) => n.name === wanted)?.id, name);
   const where = (id, p = page) => p.evaluate((x) => document.querySelector('.nz-graph').graph.where(x), id);
   const clickNode = async (name) => { const at = await where(await idOf(name)); await page.mouse.click(at.x, at.y); };
@@ -215,6 +215,34 @@ try {
     assert.ok(await page.locator('.nz-notice').isHidden());
   });
 
+  await step('WhatsApp chats: offered once with size and cost, then read; topics hang on person and group', async () => {
+    assert.ok((await context.request.post(`${BASE}/e2e/whatsapp`)).ok());
+    await page.reload();
+    const offer = page.locator('.nz-notice', { hasText: '3 WhatsApp-Chats mit 12 Nachrichten' });
+    await offer.getByRole('button', { name: 'Durchlesen' }).click();
+    await dialog().getByText(/ungefähr 0,01\s€/).waitFor();
+    await dialog().getByRole('button', { name: 'Durchlesen' }).click();
+    await page.locator('.nz-notice', { hasText: 'Ægis liest deine WhatsApp-Chats: 0 von 12' }).waitFor();
+    await shot('1618-knowledge-net-whatsapp-reading');
+    await context.request.post(`${BASE}/e2e/lesen`);
+    await page.reload();
+    await page.locator('.nz-chip[data-kind="ereignis"]', { hasText: '3' }).waitFor();
+    assert.ok(await page.locator('.nz-notice').isHidden());
+    await rest();
+    await page.goto(`${BASE}/#/netz?k=${encodeURIComponent(await idOf('Norwegenreise im Mai'))}`);
+    await title('Norwegenreise im Mai');
+    await page.locator('.nz-fact', { hasText: 'Die Fähre nach Bergen ist gebucht.' }).getByRole('link', { name: 'Chat mit Jonas Behrend' }).waitFor();
+    await page.locator('.nz-link', { hasText: 'Bergen' }).getByText('führt nach').waitFor();
+    await page.locator('.nz-link', { hasText: 'Jonas Behrend' }).waitFor();
+    await rest();
+    await page.waitForTimeout(900);
+    await shot('1619-knowledge-net-from-whatsapp');
+    await page.locator('.nz-side-head .icon-btn').click();
+    await page.locator('[data-tool="settings"]').click();
+    assert.ok(await page.getByRole('checkbox', { name: 'WhatsApp-Chats lesen' }).isChecked());
+    await page.locator('.nz-side-head .icon-btn').click();
+  });
+
   await step('the list shows the same without the picture', async () => {
     await page.locator('[data-view="liste"]').click();
     await page.locator('.nz-row', { hasText: 'Mara Lindholm' }).waitFor();
@@ -230,15 +258,15 @@ try {
   });
 
   await step('the chat remembers: chips under the answer lead into the net', async () => {
-    await page.goto(`${BASE}/#/netz?k=${encodeURIComponent(await idOf('Jonas Behrend'))}`);
-    await title('Jonas Behrend');
+    await page.goto(`${BASE}/#/netz?k=${encodeURIComponent(await idOf('Henrik Voss'))}`);
+    await title('Henrik Voss');
     await page.getByRole('button', { name: 'Im Chat fragen' }).click();
-    const line = page.locator('.nz-memory', { hasText: 'Jonas Behrend' });
+    const line = page.locator('.nz-memory', { hasText: 'Henrik Voss' });
     await line.waitFor({ timeout: 20000 });
-    await page.locator('.msg.assistant', { hasText: 'Theke' }).first().waitFor();
+    await page.locator('.msg.assistant', { hasText: 'Lagerhalle' }).first().waitFor();
     await shot('1615-chat-remembered');
-    await line.getByRole('link', { name: 'Jonas Behrend' }).click();
-    await title('Jonas Behrend');
+    await line.getByRole('link', { name: 'Henrik Voss' }).click();
+    await title('Henrik Voss');
   });
 
   await step('a new conversation grows the net by itself', async () => {

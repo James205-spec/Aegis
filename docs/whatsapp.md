@@ -115,6 +115,9 @@ recording. This runs in the background after the import, newest media first (lim
 **Talking about a person.** "Talk to Ægis about Mum" opens a chat in which Ægis knows key figures, assessment and
 history and searches the messages ("When did she suggest meeting?"). On Telegram: `/kontakt Mama`.
 
+**Knowledge net.** On request Ægis reads all chats through and puts topics, people, places, events and companies into the
+[knowledge net](knowledge-graph.md#reading-whatsapp-chats). Off until you switch it on there.
+
 **PDF reports.** Behaviour profile and contact profile with score ring, trait bars, heatmap, charts, writing style and
 method.
 
@@ -148,7 +151,7 @@ send it yourself. If the contact has a phone number, the right chat opens direct
   excerpts for assessments and drafts, plus voice messages and images for analysis, and only if the respective feature is
   switched on.
 - **Deleting:** single chats, a contact with everything (one-to-one chats, their messages in groups, transcripts, images,
-  assessment, drafts, conversations about them) or all WhatsApp data at once. The log only records that something was
+  assessment, drafts, conversations about them, what the knowledge net learned from them) or all WhatsApp data at once. The log only records that something was
   deleted, with counts, without contents.
 - You are analysing chats that involve other people. Use it for yourself, in a private context, and don't pass on
   assessments about others.

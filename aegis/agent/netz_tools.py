@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from ..netz import erinnern, graph, merken, store
+from ..netz import erinnern, graph, merken, store, whatsapp
 from ..rag.store import CLOUD_GUARD
 from .tools import _STR, Tool, _obj
 
@@ -12,7 +12,7 @@ if TYPE_CHECKING:
 
 _BOOL = {"type": "boolean"}
 _OPEN = (*store.CHOICES, "ich", "datenbank", "akte", "projekt", "notiz", "merksatz", "ki")  # safe to name to an API
-ACTIONS = ("suchen", "zeigen", "merken", "verbinden", "vergessen", "stand", "automatik")
+ACTIONS = ("suchen", "zeigen", "merken", "verbinden", "vergessen", "stand", "automatik", "whatsapp")
 
 
 def _one(ctx: "ToolContext", name: str, private: bool) -> dict:
@@ -104,6 +104,14 @@ async def wissensnetz(ctx: "ToolContext", aktion: str = "suchen", name: str = ""
             if an is None:
                 return {"fehler": "Bitte an=true oder an=false angeben."}
             return {"automatisch_merken": store.set_auto(core, uid, bool(an))["auto"]}
+        if aktion == "whatsapp":
+            if an is not None:
+                whatsapp.set_on(core, user, bool(an))
+            state = whatsapp.status(core, user)
+            if state is None:
+                return {"hinweis": "Es sind keine WhatsApp-Chats eingelesen."}
+            return {"chats_fuers_netz_lesen": state["on"], "nachrichten": state["messages"], "noch_zu_lesen": state["left"],
+                    **({"geschaetzte_kosten_euro": state["cost"]} if "cost" in state else {})}
         if aktion == "stand":
             c = store.counts(core, uid)
             return {"eintraege": c["nodes"], "arten": {store.KINDS[k]: n for k, n in c["kinds"].items() if k != "ich"},
@@ -116,11 +124,12 @@ async def wissensnetz(ctx: "ToolContext", aktion: str = "suchen", name: str = ""
 
 NETZ_TOOLS = [
     Tool("wissensnetz", "Wissensnetz",
-         "Das Gedächtnis über Personen, Orte, Themen und Firmen aus den Gesprächen des Nutzers, mit Verbindungen "
+         "Das Gedächtnis über Personen, Orte, Themen, Ereignisse und Firmen aus den Gesprächen des Nutzers, mit Verbindungen "
          "untereinander und zu Datenbanken, Chats und Akten. aktion=suchen findet Einträge zu einem Namen oder Stichwort "
          "(„Wer war das mit der Bäckerei?“), zeigen liefert alles zu einem Eintrag, merken legt einen Eintrag an oder ergänzt "
          "eine Angabe, verbinden verknüpft zwei Einträge (name, mit, beziehung), vergessen löscht einen Eintrag oder mit "
-         "angabe nur diese Angabe, stand zeigt den Umfang, automatik schaltet das automatische Merken an oder aus. Keine "
+         "angabe nur diese Angabe, stand zeigt den Umfang, automatik schaltet das automatische Merken an oder aus, whatsapp zeigt, ob die WhatsApp-Chats "
+         "fürs Netz gelesen werden, und schaltet das mit an=true/false. Keine "
          "Passwörter, Gesundheits- oder Bankdaten merken.",
          _obj({"aktion": {"type": "string", "enum": list(ACTIONS), "default": "suchen"},
                "name": {**_STR, "description": "Name des Eintrags; „ich“ für den Nutzer selbst"},
@@ -129,6 +138,6 @@ NETZ_TOOLS = [
                "mit": {**_STR, "description": "Zweiter Eintrag für verbinden"},
                "beziehung": {**_STR, "description": "Beziehung in ein bis drei Wörtern, z. B. Bruder, wohnt in"},
                "dauerhaft": {**_BOOL, "description": "Bei vergessen: auch künftig nicht wieder merken"},
-               "an": {**_BOOL, "description": "Bei automatik: true = an, false = aus"}}, ["aktion"]),
+               "an": {**_BOOL, "description": "Bei automatik und whatsapp: true = an, false = aus"}}, ["aktion"]),
          wissensnetz, "Gedächtnis"),
 ]

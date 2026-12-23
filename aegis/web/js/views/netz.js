@@ -4,13 +4,13 @@
 // i18n: all texts from the catalog
 import { del, get, patch, post, put } from '../api.js';
 import { navigate, state } from '../app.js';
-import { lazy, t, tn } from '../i18n.js';
+import { lazy, locale, t, tn } from '../i18n.js';
 import { onLongPress } from '../native.js';
 import { createGraph, DEFAULTS, kindMark } from '../netzgraph.js';
 import { actionSheet, clear, confirmDialog, field, h, icon, isoDateLabel, modal, num, promptDialog, toast, whenDropdownsClosed } from '../ui.js';
 
-const MEMORY = ['person', 'ort', 'thema', 'firma'];
-const GROUPS = [...MEMORY, 'datenbank', 'dokument', 'chat', 'akte', 'recherche', 'projekt', 'ki', 'notiz', 'merksatz'];
+const MEMORY = ['person', 'thema', 'ort', 'ereignis', 'firma'];
+const GROUPS = [...MEMORY, 'datenbank', 'dokument', 'chat', 'gruppe', 'akte', 'recherche', 'projekt', 'ki', 'notiz', 'merksatz'];
 const HUBS = ['aegis', 'ich'];
 const STORE = 'aegis-netz';
 const EVERY = 20000;
@@ -51,7 +51,7 @@ export async function renderNetz(main, query = new URLSearchParams()) {
     let list = data.nodes.filter((n) => !hidden.has(n.kind));
     const kept = new Set(list.map((n) => n.id));
     const alone = (n) => !around.get(n.id).some((o) => kept.has(o.id));
-    if (!prefs.orphans) list = list.filter((n) => MEMORY.includes(n.kind) || HUBS.includes(n.kind) || n.kind === 'datenbank' || !alone(n));
+    if (!prefs.orphans) list = list.filter((n) => MEMORY.includes(n.kind) || HUBS.includes(n.kind) || n.kind === 'datenbank' || n.kind === 'gruppe' || !alone(n));
     if (depth && selected) {
       const reach = new Set([selected]);
       const shown = new Set(list.map((n) => n.id));
@@ -113,13 +113,21 @@ export async function renderNetz(main, query = new URLSearchParams()) {
 
   function drawNotice() {
     const run = status.catching_up;
+    const wa = status.whatsapp;
     const hint = (glyph, text, ...rest) => { notice.hidden = false; clear(notice, icon(glyph, 18), h('span', { class: 'nz-notice-text' }, text), ...rest); };
     if (run && status.waiting) hint('pause', t('netz.waiting', { reason: status.waiting }));
     else if (run) {
       const done = Math.max(0, run.total - run.left);
       hint('memory', t('netz.catchingUp', { done: num(done), total: num(run.total) }), h('progress', { max: run.total, value: done, 'aria-label': t('netz.catchUp') }));
+    } else if (wa?.run && status.waiting) hint('pause', t('netz.waiting', { reason: status.waiting }));
+    else if (wa?.run) {
+      const done = wa.run.total - wa.run.left;
+      hint('bubbles', t('netz.wa.running', { done: num(done), total: num(wa.run.total) }), h('progress', { max: wa.run.total, value: done, 'aria-label': t('netz.wa.title') }));
     } else if (!status.auto) {
       hint('pause', t('netz.autoOff'), h('button', { class: 'btn small primary', type: 'button', onClick: () => setAuto(true) }, t('netz.turnOn')));
+    } else if (wa && !wa.on && !prefs.noWhatsapp) {
+      hint('bubbles', tn('netz.wa.offer', wa.chats, { n: num(wa.chats), messages: num(wa.messages) }), h('button', { class: 'btn small primary', type: 'button', onClick: () => setWhatsapp(true) }, t('netz.wa.go')),
+        h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('common.hide'), title: t('common.hide'), onClick: () => { prefs.noWhatsapp = true; save(); drawNotice(); } }, icon('x', 15)));
     } else if (status.older && !prefs.noOlder) {
       hint('memory', tn('netz.older', status.older, { n: num(status.older) }), h('button', { class: 'btn small primary', type: 'button', title: t('netz.catchUp'), onClick: catchUp }, t('netz.catchUpGo')),
         h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('common.hide'), title: t('common.hide'), onClick: () => { prefs.noOlder = true; save(); drawNotice(); } }, icon('x', 15)));
@@ -209,14 +217,23 @@ export async function renderNetz(main, query = new URLSearchParams()) {
     const menu = () => actionSheet({ title: fact.text, actions: [
       { label: t('netz.editFact'), icon: 'edit', run: () => editText(t('netz.editFact'), fact.text, (text) => act(() => patch(`/netz/fakten/${fact.id}`, { text }))) },
       ...(fact.chat ? [{ label: t('netz.openChat'), icon: 'chat', run: () => navigate(`#/chat/${fact.chat.id}`) }] : []),
+      ...(fact.whatsapp ? [{ label: t('netz.contact'), icon: 'bubbles', run: () => navigate(fact.whatsapp.href) }] : []),
       { label: t('netz.deleteFact'), icon: 'trash', danger: true, run: () => act(() => del(`/netz/fakten/${fact.id}`), t('netz.factDeleted')) },
     ] });
     const row = h('li', { class: 'nz-fact', dataset: { fact: fact.id } }, h('div', {}, h('span', {}, fact.text),
       h('small', {}, fact.private ? icon('lock', 11) : null, isoDateLabel(fact.date), fact.origin === 'nutzer' ? ` · ${t('netz.byYou')}` : '',
-        fact.chat ? [' · ', h('a', { href: `#/chat/${fact.chat.id}` }, fact.chat.title)] : null)),
+        fact.chat ? [' · ', h('a', { href: `#/chat/${fact.chat.id}` }, fact.chat.title)] : null,
+        fact.whatsapp ? [' · ', h('a', { class: 'nz-from-wa', href: fact.whatsapp.href }, icon('bubbles', 11), t('netz.wa.from', { name: fact.whatsapp.name }))] : null)),
     h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('netz.factMenu', { name: node.name }), onClick: menu }, icon('more', 16)));
     onLongPress(row, menu);
     return row;
+  }
+
+  function factList(facts, node) {
+    const box = h('ul', { class: 'nz-facts' }, facts.slice(0, 12).map((f) => factRow(f, node)));
+    const rest = facts.slice(12);
+    if (rest.length) box.append(h('li', {}, h('button', { type: 'button', class: 'nz-link more', onClick: (event) => event.currentTarget.parentElement.replaceWith(...rest.map((f) => factRow(f, node))) }, t('netz.andMore', { n: num(rest.length) }))));
+    return box;
   }
 
   function links(node) {
@@ -278,7 +295,7 @@ export async function renderNetz(main, query = new URLSearchParams()) {
       h('div', { class: 'nz-depth' }, h('span', {}, t('netz.surroundings')), h('div', { class: 'segmented', role: 'group', 'aria-label': t('netz.surroundings') },
         [0, 1, 2, 3].map((step) => h('button', { type: 'button', class: depth === step ? 'active' : '', 'aria-pressed': String(depth === step), dataset: { depth: step }, onClick: () => { depth = step; redraw(); graph?.fit(); drawSide(); } }, step ? String(step) : t('netz.all'))))),
       ref ? h('section', {}, h('h3', {}, t('netz.facts')),
-        !entry ? h('p', { class: 'muted' }, t('netz.loading')) : entry.facts.length ? h('ul', { class: 'nz-facts' }, entry.facts.map((f) => factRow(f, node))) : h('p', { class: 'muted' }, t('netz.noFacts')), add) : null,
+        !entry ? h('p', { class: 'muted' }, t('netz.loading')) : entry.facts.length ? factList(entry.facts, node) : h('p', { class: 'muted' }, t('netz.noFacts')), add) : null,
       h('section', {}, h('h3', {}, t('netz.linkedWith')), links(node),
         ref ? h('button', { class: 'btn small ghost', type: 'button', onClick: () => connect(node) }, icon('plus', 14), t('netz.connect')) : null),
       entry ? h('p', { class: 'nz-since muted' }, t('netz.since', { date: isoDateLabel(entry.since) })) : null);
@@ -377,10 +394,27 @@ export async function renderNetz(main, query = new URLSearchParams()) {
     if (!await confirmDialog(t('netz.catchUp'), tn('netz.catchUpText', status.older, { n: num(status.older) }), t('netz.catchUpGo'))) return;
     try { status = await post('/netz/nachholen', {}); drawHead(); } catch (error) { toast(error.message, 'error'); }
   }
+  /** Reading the WhatsApp chats: asked once with size and cost, afterwards new messages follow by themselves. */
+  async function setWhatsapp(on) {
+    const wa = status.whatsapp;
+    if (on) {
+      const cost = !wa.model ? '' : wa.local ? t('netz.wa.local') : t('netz.wa.cost', { euro: Math.max(0.01, wa.cost).toLocaleString(locale(), { style: 'currency', currency: 'EUR' }) });
+      const ok = await confirmDialog(t('netz.wa.title'), `${tn('netz.wa.text', wa.chats, { n: num(wa.chats), messages: num(wa.messages) })} ${cost}`, t('netz.wa.go'));
+      if (!ok) { if (panel === 'settings') openSettings(); return; }
+    }
+    try { status = await put('/netz/einstellungen', { whatsapp: on }); toast(on ? t('netz.wa.isOn') : t('netz.wa.isOff')); } catch (error) { toast(error.message, 'error'); }
+    drawHead(); if (panel === 'settings') openSettings();
+  }
+  async function forgetWhatsapp() {
+    if (!await confirmDialog(t('netz.wa.forget'), t('netz.wa.forgetText'), t('netz.forget'))) return;
+    await act(() => del('/netz/whatsapp'), t('netz.wa.forgotten'));
+  }
   function moreMenu() {
     actionSheet({ title: t('nav.netz'), actions: [
       { label: status.auto ? t('netz.turnOff') : t('netz.turnOnLong'), icon: status.auto ? 'pause' : 'play', run: () => setAuto(!status.auto) },
       ...(status.auto && status.older ? [{ label: t('netz.catchUp'), icon: 'memory', run: catchUp }] : []),
+      ...(status.whatsapp && status.auto ? [{ label: status.whatsapp.on ? t('netz.wa.stop') : t('netz.wa.title'), icon: 'bubbles', run: () => setWhatsapp(!status.whatsapp.on) }] : []),
+      ...(status.whatsapp ? [{ label: t('netz.wa.forget'), icon: 'trash', danger: true, run: forgetWhatsapp }] : []),
       { label: t('netz.clear'), icon: 'trash', danger: true, run: async () => {
         const word = await promptDialog(t('netz.clear'), t('netz.clearConfirm', { word: t('netz.clearWord') }), '', t('netz.clear'));
         if (word === null) return;
@@ -402,7 +436,8 @@ export async function renderNetz(main, query = new URLSearchParams()) {
       h('section', {}, h('h3', {}, t('netz.filter')), toggle(t('netz.orphans'), prefs.orphans, (on) => { prefs.orphans = on; save(); redraw(); }, 'orphans'), h('p', { class: 'muted' }, t('netz.filterHelp'))),
       h('section', {}, h('h3', {}, t('netz.look')), toggle(t('netz.set.arrows'), values.arrows, (on) => change('arrows', on, false), 'arrows'), slider('labels', 0, 2.5), slider('size', 0.5, 2.2), slider('thickness', 0.4, 3)),
       h('section', {}, h('h3', {}, t('netz.forces')), slider('center', 0.1, 4, true), slider('repel', 0.1, 3, true), slider('link', 0.1, 2, true), slider('distance', 0.4, 3, true)),
-      h('section', {}, h('h3', {}, t('netz.memory')), toggle(t('netz.auto'), status.auto, setAuto, 'auto'), h('p', { class: 'muted' }, status.here ? t('netz.autoHelp') : t('netz.autoHelpPi'))),
+      h('section', {}, h('h3', {}, t('netz.memory')), toggle(t('netz.auto'), status.auto, setAuto, 'auto'), h('p', { class: 'muted' }, status.here ? t('netz.autoHelp') : t('netz.autoHelpPi')),
+        status.whatsapp && status.auto ? [toggle(t('netz.wa.switch'), status.whatsapp.on, setWhatsapp, 'whatsapp'), h('p', { class: 'muted' }, t('netz.wa.help'))] : null),
       h('button', { class: 'btn small', type: 'button', onClick: () => { prefs.settings = {}; prefs.hidden = []; prefs.orphans = false; save(); graph?.set({ ...DEFAULTS }); redraw(); graph?.fit(); openSettings(); } }, icon('refresh', 14), t('netz.reset')));
     side.dataset.node = ''; side.hidden = false; side.scrollTop = 0; stage.classList.add('with-side');
   }

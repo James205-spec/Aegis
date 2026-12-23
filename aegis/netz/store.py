@@ -21,12 +21,12 @@ from ..rag.wortsuche import query_terms, stem
 if TYPE_CHECKING:
     from ..core import Core
 
-KINDS = {"person": "Person", "ort": "Ort", "thema": "Thema", "firma": "Firma", "ich": "Sie selbst"}
-CHOICES = ("person", "ort", "thema", "firma")  # what a user or the model may create
+KINDS = {"person": "Person", "ort": "Ort", "thema": "Thema", "ereignis": "Ereignis", "firma": "Firma", "ich": "Sie selbst"}
+CHOICES = ("person", "ort", "thema", "ereignis", "firma")  # what a user or the model may create
 MAX_NAME = 80
 MAX_FACT = 300
 MAX_SUMMARY = 240
-MAX_FACTS = 40      # per node – the oldest learned one makes room
+MAX_FACTS = 80      # per node – the oldest learned one makes room
 MAX_ALIASES = 12
 MAX_NODES = 3000    # per user – protects the picture and the recall from running wild
 
@@ -50,7 +50,7 @@ def _hash(*parts: Any) -> str:
 
 
 def _clean(text: Any, limit: int) -> str:
-    text = re.sub(r"\s+", " ", str(text or "")).strip()
+    text = re.sub(r"\s+", " ", str(text or "").replace("*", "")).strip()
     return text if len(text) <= limit else text[:limit - 1].rstrip() + "…"
 
 
@@ -176,7 +176,7 @@ def upsert(core: "Core", user_id: int, name: str, kind: str, *, aliases: list[An
     """Creates a node or adds to the one that already means the same. ``None`` when the user wants it forgotten."""
     name = _clean(name, MAX_NAME).strip(" .,;:\"'„“”")
     if kind not in CHOICES:
-        raise NetzError("Unbekannte Art. Möglich sind Person, Ort, Thema und Firma.")
+        raise NetzError("Unbekannte Art. Möglich sind Person, Ort, Thema, Ereignis und Firma.")
     if not usable_name(name):
         raise NetzError("Bitte einen eindeutigen Namen angeben.")
     when = when or now()
@@ -199,8 +199,8 @@ def upsert(core: "Core", user_id: int, name: str, kind: str, *, aliases: list[An
         text = hit["summary"] if (hit["summary"] and hit["origin"] == "nutzer") or not summary \
             or (private and not keep_private) else summary
         core.db.x("UPDATE netz_knoten SET name = ?, aliases = ?, summary = ?, privat = ?, mentions = mentions + 1, "
-                  "last_seen = max(coalesce(last_seen, 0), ?), updated_at = ? WHERE id = ?",
-                  (shown, json.dumps(merged, ensure_ascii=False), text, int(keep_private), when, now(), hit["id"]))
+                  "last_seen = max(coalesce(last_seen, 0), ?), created_at = min(created_at, ?), updated_at = ? WHERE id = ?",
+                  (shown, json.dumps(merged, ensure_ascii=False), text, int(keep_private), when, when, now(), hit["id"]))
         node_id = hit["id"]
     else:
         if len(known) >= MAX_NODES:
@@ -223,6 +223,12 @@ def source(core: "Core", user_id: int, node_id: str, conversation_id: str, when:
     if core.db.one("SELECT id FROM conversations WHERE id = ? AND user_id = ?", (conversation_id, user_id)):
         core.db.x("INSERT OR IGNORE INTO netz_quellen(id, user_id, node_id, conversation_id, created_at) VALUES(?,?,?,?,?)",
                   (_hash(node_id, conversation_id), user_id, node_id, conversation_id, when))
+
+
+def chat_source(core: "Core", user_id: int, node_id: str, chat_id: str, when: float) -> None:
+    """The WhatsApp chat an entry comes from (see ``whatsapp``)."""
+    core.db.x("INSERT OR IGNORE INTO netz_wa_quellen(id, user_id, node_id, chat_id, created_at) VALUES(?,?,?,?,?)",
+              (_hash(node_id, "wa:" + chat_id), user_id, node_id, chat_id, when))
 
 
 def _same_fact(a: str, b: str) -> bool:
@@ -249,6 +255,8 @@ def add_fact(core: "Core", user_id: int, node_id: str, text: str, *, private: bo
         oldest = next((f for f in existing if f["origin"] == "ki"), None)
         if not oldest:
             raise NetzError(f"Zu einem Eintrag passen höchstens {MAX_FACTS} Angaben. Bitte zuerst eine löschen.", 409)
+        if when and when < oldest["created_at"]:  # older than everything that is kept
+            return None
         core.db.x("DELETE FROM netz_fakten WHERE id = ?", (oldest["id"],))
     fact_id = _hash(node_id, key_of(text))
     if core.db.one("SELECT id FROM netz_fakten WHERE id = ?", (fact_id,)):
@@ -280,7 +288,7 @@ def delete_fact(core: "Core", user_id: int, fact_id: str) -> None:
 
 
 def link(core: "Core", user_id: int, a: str, b: str, label: str = "", *, private: bool = False, origin: str = "ki",
-         when: float | None = None) -> dict:
+         when: float | None = None, source: str = "") -> dict:
     """Connects two nodes (one link per pair). A new label replaces an empty or a learned one."""
     if a == b:
         raise NetzError("Ein Eintrag lässt sich nicht mit sich selbst verbinden.")
@@ -295,11 +303,13 @@ def link(core: "Core", user_id: int, a: str, b: str, label: str = "", *, private
                       (a, b, label, origin, row["id"]))
         if row["privat"] and not private:
             core.db.x("UPDATE netz_kanten SET privat = 0 WHERE id = ?", (row["id"],))
+        if row["quelle"].startswith("wa:") and not source.startswith("wa:"):  # known without WhatsApp too
+            core.db.x("UPDATE netz_kanten SET quelle = ? WHERE id = ?", (source, row["id"]))
         edge_id = row["id"]
     else:
         edge_id = _hash(*sorted((a, b)))
-        core.db.x("INSERT INTO netz_kanten(id, user_id, a, b, label, privat, origin, created_at) VALUES(?,?,?,?,?,?,?,?)",
-                  (edge_id, user_id, a, b, label, int(private), origin, when or now()))
+        core.db.x("INSERT INTO netz_kanten(id, user_id, a, b, label, privat, origin, created_at, quelle) VALUES(?,?,?,?,?,?,?,?,?)",
+                  (edge_id, user_id, a, b, label, int(private), origin, when or now(), source))
     return core.db.one("SELECT * FROM netz_kanten WHERE id = ?", (edge_id,))
 
 
@@ -315,7 +325,7 @@ def update(core: "Core", user_id: int, node_id: str, *, name: str | None = None,
     if row["kind"] == "ich" and (name is not None or kind is not None):
         raise NetzError("Ihr eigener Eintrag heißt wie Ihr Konto.")
     if kind is not None and kind not in CHOICES:
-        raise NetzError("Unbekannte Art. Möglich sind Person, Ort, Thema und Firma.")
+        raise NetzError("Unbekannte Art. Möglich sind Person, Ort, Thema, Ereignis und Firma.")
     shown = _clean(name, MAX_NAME) if name is not None else row["name"]
     if not usable_name(shown):
         raise NetzError("Bitte einen eindeutigen Namen angeben.")
@@ -350,9 +360,11 @@ def merge(core: "Core", user_id: int, keep_id: str, gone_id: str) -> dict:
             a, b = (keep_id if x == gone_id else x for x in (edge["a"], edge["b"]))
             if a != b:
                 link(core, user_id, a, b, edge["label"], private=bool(edge["privat"]), origin=edge["origin"],
-                     when=edge["created_at"])
+                     when=edge["created_at"], source=edge["quelle"])
         for row in core.db.q("SELECT conversation_id, created_at FROM netz_quellen WHERE node_id = ?", (gone_id,)):
             source(core, user_id, keep_id, row["conversation_id"], row["created_at"])
+        for row in core.db.q("SELECT chat_id, created_at FROM netz_wa_quellen WHERE node_id = ?", (gone_id,)):
+            chat_source(core, user_id, keep_id, row["chat_id"], row["created_at"])
         names = _alias_list(keep["name"], [*keep["aliases"], *([] if keep["kind"] == "ich" else names_of(gone))])
         core.db.x("UPDATE netz_knoten SET aliases = ?, summary = ?, privat = ?, mentions = mentions + ?, updated_at = ? "
                   "WHERE id = ?", (json.dumps(names, ensure_ascii=False), keep["summary"] or gone["summary"],
@@ -366,8 +378,8 @@ def forget(core: "Core", user_id: int, node_id: str, *, block: bool = False) -> 
     row = node(core, user_id, node_id)
     with core.db.tx():
         if block and row["kind"] != "ich":
-            for table, column in (("netz_fakten", "node_id"), ("netz_quellen", "node_id"), ("netz_kanten", "a"),
-                                  ("netz_kanten", "b")):
+            for table, column in (("netz_fakten", "node_id"), ("netz_quellen", "node_id"), ("netz_wa_quellen", "node_id"),
+                                  ("netz_kanten", "a"), ("netz_kanten", "b")):
                 core.db.x(f"DELETE FROM {table} WHERE {column} = ?", (node_id,))
             core.db.x("UPDATE netz_knoten SET status = 'gesperrt', summary = '', mentions = 0, updated_at = ? WHERE id = ?",
                       (now(), node_id))
@@ -398,7 +410,7 @@ def prefs(core: "Core", user_id: int) -> dict:
         ts = now()
         core.db.x("INSERT OR IGNORE INTO netz_prefs(user_id, auto, seit, updated_at) VALUES(?,1,?,?)", (user_id, ts, ts))
         row = core.db.one("SELECT * FROM netz_prefs WHERE user_id = ?", (user_id,))
-    row["auto"] = bool(row["auto"])
+    row["auto"], row["whatsapp"] = bool(row["auto"]), bool(row["whatsapp"])
     return row
 
 

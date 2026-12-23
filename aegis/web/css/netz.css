@@ -1,4 +1,41 @@
 /* Knowledge net: page (views/netz.js) and start page widget (js/widgets.js); the picture itself is js/netzgraph.js */
+
+/* Colours: everything is mixed from the accent and the three lights of the chosen colour world (js/farben.js), nothing is a
+   colour of its own. The picture always stands on the dark sky of the 3D views (.nz-stage, .sg-item.space); the marks in the
+   list and in the chat stand on the page and get a darker mix in the light look. */
+:root { --nz-accent: var(--accent); }
+:root[data-theme="light"] { --nz-accent: color-mix(in oklab, var(--accent) 40%, var(--blob-1)); }
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) { --nz-accent: color-mix(in oklab, var(--accent) 40%, var(--blob-1)); } }
+:root {
+  --nz-aegis: color-mix(in oklab, var(--nz-accent) 88%, var(--blob-1)); --nz-person: color-mix(in oklab, var(--blob-1) 58%, #d4e6ff);
+  --nz-thema: color-mix(in oklab, var(--blob-2) 60%, #ead9ff); --nz-ort: color-mix(in oklab, var(--blob-3) 74%, #d9fbff);
+  --nz-ereignis: color-mix(in oklab, var(--blob-2) 42%, #ffa9e4); --nz-firma: color-mix(in oklab, color-mix(in oklab, var(--blob-1), var(--blob-2)) 70%, #ccd2ff);
+  --nz-datenbank: color-mix(in oklab, var(--blob-1) 88%, #b7ccff); --nz-dokument: color-mix(in oklab, var(--nz-datenbank) 72%, #1c2750);
+  --nz-akte: color-mix(in oklab, var(--nz-ereignis) 62%, #3a2f66); --nz-gruppe: var(--nz-person); --nz-leise: #8492ba; --nz-ich: #f3f6ff;
+  --nz-text: #e8edfc; --nz-soft: #a3b0d2; --nz-line: color-mix(in oklab, var(--nz-person) 45%, #66749c); --nz-ground: #0b1024;
+}
+:root[data-theme="light"] {
+  --nz-person: color-mix(in oklab, var(--blob-1) 78%, var(--accent)); --nz-thema: color-mix(in oklab, var(--blob-2) 76%, var(--series-7));
+  --nz-ort: color-mix(in oklab, var(--blob-3) 80%, var(--series-1)); --nz-ereignis: color-mix(in oklab, var(--blob-2) 40%, #ff9fe0);
+  --nz-firma: color-mix(in oklab, color-mix(in oklab, var(--blob-1), var(--blob-2)) 74%, var(--series-7)); --nz-datenbank: color-mix(in oklab, var(--blob-1) 55%, var(--accent));
+}
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) {
+  --nz-person: color-mix(in oklab, var(--blob-1) 78%, var(--accent)); --nz-thema: color-mix(in oklab, var(--blob-2) 76%, var(--series-7));
+  --nz-ort: color-mix(in oklab, var(--blob-3) 80%, var(--series-1)); --nz-ereignis: color-mix(in oklab, var(--blob-2) 40%, #ff9fe0);
+  --nz-firma: color-mix(in oklab, color-mix(in oklab, var(--blob-1), var(--blob-2)) 74%, var(--series-7)); --nz-datenbank: color-mix(in oklab, var(--blob-1) 55%, var(--accent));
+} }
+:root[data-theme="light"] :where(.nz-list, .nz-memory, .nz-hit, .modal) {
+  --nz-aegis: var(--accent); --nz-person: color-mix(in oklab, var(--blob-1) 60%, #0d3fb0); --nz-thema: color-mix(in oklab, var(--blob-2) 58%, #5a1fc4);
+  --nz-ort: color-mix(in oklab, var(--blob-3) 50%, #046a80); --nz-ereignis: color-mix(in oklab, var(--blob-2) 30%, #b02a8c);
+  --nz-firma: color-mix(in oklab, var(--blob-1) 40%, #3a35b8); --nz-datenbank: color-mix(in oklab, var(--blob-1) 30%, #1c3f9e); --nz-leise: #66708c; --nz-ich: #1a2340;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) :where(.nz-list, .nz-memory, .nz-hit, .modal) {
+    --nz-aegis: var(--accent); --nz-person: color-mix(in oklab, var(--blob-1) 60%, #0d3fb0); --nz-thema: color-mix(in oklab, var(--blob-2) 58%, #5a1fc4);
+    --nz-ort: color-mix(in oklab, var(--blob-3) 50%, #046a80); --nz-ereignis: color-mix(in oklab, var(--blob-2) 30%, #b02a8c);
+    --nz-firma: color-mix(in oklab, var(--blob-1) 40%, #3a35b8); --nz-datenbank: color-mix(in oklab, var(--blob-1) 30%, #1c3f9e); --nz-leise: #66708c; --nz-ich: #1a2340;
+  }
+}
 .nz-page { min-height: 100%; box-sizing: border-box; padding-bottom: 14px; gap: 14px; }
 .nz-page.as-list { min-height: 0; padding-bottom: 60px; }
 .nz-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -7,12 +44,24 @@
 .nz-notice[hidden], .nz-stage[hidden], .nz-list[hidden], .nz-side[hidden], .nz-results[hidden], .nz-date[hidden] { display: none; }
 .nz-notice > .icon { flex: none; color: var(--accent); }
 .nz-notice-text { flex: 1; min-width: 0; }
-.nz-notice progress { width: min(220px, 30%); accent-color: var(--accent); }
+.nz-notice progress { width: min(220px, 30%); height: 6px; appearance: none; border: 0; border-radius: 99px; overflow: hidden; background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.nz-notice progress::-webkit-progress-bar { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.nz-notice progress::-webkit-progress-value { background: var(--accent); border-radius: 99px; }
+.nz-notice progress::-moz-progress-bar { background: var(--accent); border-radius: 99px; }
 
 .nz-stage {
-  position: relative; flex: 1 1 auto; min-height: 460px; border-radius: var(--radius); overflow: hidden; background: var(--chart-surface);
+  position: relative; flex: 1 1 auto; min-height: 460px; border-radius: var(--radius); overflow: hidden;
+  /* the sky of the 3D views, lit by the colour world – and with it the dark look for everything that floats on it */
+  color-scheme: dark; color: var(--text);
+  --text: #f1f3f9; --text-2: #bcc5dc; --text-3: #a3b0d2; --border: rgba(150, 178, 255, .15); --border-strong: rgba(150, 178, 255, .26);
+  --glass: rgba(140, 170, 255, .07); --glass-2: rgba(140, 170, 255, .12); --glass-solid: rgba(17, 24, 52, .94); --chart-surface: #0f1530; --highlight: rgba(200, 215, 255, .16);
+  --shadow: 0 24px 60px -24px rgba(0, 0, 0, .7);
+  background: radial-gradient(70% 80% at 16% 4%, color-mix(in oklab, var(--blob-1) 27%, transparent), transparent 72%),
+    radial-gradient(62% 74% at 90% 96%, color-mix(in oklab, var(--blob-2) 23%, transparent), transparent 74%), linear-gradient(160deg, #101736 0%, #0b1024 52%, #070a18 100%);
   box-shadow: inset 0 0 0 1px var(--border), var(--depth-2, var(--shadow));
 }
+:root[data-theme="light"] .nz-stage { --accent: var(--nz-accent); --accent-ink: #061021; }
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) .nz-stage { --accent: var(--nz-accent); --accent-ink: #061021; } }
 .nz-graph { position: absolute; inset: 0; outline: none; border-radius: inherit; }
 .nz-graph:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
 .nz-canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; -webkit-user-select: none; user-select: none; }
@@ -126,9 +175,9 @@
 .nz-widget .nz-graph { position: relative; inset: auto; flex: 1; min-height: 0; }
 .nz-widget .nz-canvas { touch-action: pan-y; cursor: default; position: absolute; inset: 0; }
 .nz-widget .nz-canvas.over { cursor: pointer; }
-.nz-widget-foot { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 8px 2px 0; font-size: 12.5px; color: var(--text-2); max-height: 42px; overflow: hidden; }
+.nz-widget-foot { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 16px 14px; font-size: 12.5px; color: #a9b7d8; max-height: 42px; overflow: hidden; }
 .nz-widget-foot span { display: inline-flex; align-items: center; gap: 6px; }
-.nz-widget-foot b { font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+.nz-widget-foot b { font-weight: 600; color: #e8eeff; font-variant-numeric: tabular-nums; }
 
 @media (max-width: 820px) {
   .nz-page { padding-bottom: 12px; gap: 12px; }
@@ -152,3 +201,4 @@
   .nz-grab { display: block; flex: none; width: 38px; height: 5px; margin: 0 auto; border-radius: 3px; background: var(--border-strong); }
   .nz-link { min-height: 40px; }
 }
+.nz-fact .nz-from-wa .icon { margin-right: 3px; }

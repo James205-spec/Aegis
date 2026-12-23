@@ -21,15 +21,17 @@ from . import store
 if TYPE_CHECKING:
     from ..core import Core
 
-MEMORY = ("person", "ort", "thema", "firma")
+MEMORY = ("person", "ort", "thema", "ereignis", "firma")
 MAX_DOCS = 40        # per knowledge base, newest first – the database node says how many there are
 MAX_CHATS = 300
 MAX_CONTACTS = 80
+MAX_GROUPS = 60
 MAX_OTHER = 120      # dossiers, research, notes … each
 WIDGET_NODES = 55
 KEEP = 5.0           # seconds a finished picture is reused (page and widget ask right after each other)
 
 _cache: dict[tuple[str, int], tuple[float, dict]] = {}
+_members: dict[tuple[str, str], tuple[float, list[str]]] = {}  # WhatsApp group → (updated_at, who writes in it)
 _chat_kbs: dict[tuple[str, str], tuple[float, dict]] = {}   # conversation → (updated_at, sources used in it)
 
 
@@ -138,7 +140,32 @@ def _contacts(core: "Core", user: dict, net: _Net, names: _Names, index: dict[st
             net.nodes[node_id]["contact"] = href
         net.edge("ich", node_id, social.RELATIONS.get(row["relation"], "") if row["relation"] != "sonstige" else "")
         out[row["id"]] = node_id
+    _groups(core, user, net, names, index)
+    # What was learned from a chat hangs on the person or group it was read in
+    chats = {r["id"]: r for r in core.db.q("SELECT id, kind, contact_id FROM social_chats WHERE user_id = ?", (user["id"],))}
+    for row in core.db.q("SELECT node_id, chat_id FROM netz_wa_quellen WHERE user_id = ?", (user["id"],)):
+        chat = chats.get(row["chat_id"])
+        if chat:
+            home = f"wag:{chat['id']}" if chat["kind"] == "gruppe" else out.get(chat["contact_id"], "")
+            net.edge(home, "k:" + row["node_id"])
     return out
+
+
+def _groups(core: "Core", user: dict, net: _Net, names: _Names, index: dict[str, str]) -> None:
+    """WhatsApp groups with the people who write in them."""
+    for row in core.db.q("SELECT id, title, updated_at, first_ts, imported_at, message_count FROM social_chats WHERE user_id = ? "
+                         "AND kind = 'gruppe' ORDER BY last_ts DESC LIMIT ?", (user["id"], MAX_GROUPS)):
+        node_id = net.node("wag:" + row["id"], "gruppe", row["title"], href="#/whatsapp/kontakte", ts=row["first_ts"] or row["imported_at"])
+        net.edge("ich", node_id)
+        key = (str(core.config.data_dir), row["id"])
+        known = _members.get(key)
+        if not known or known[0] != row["updated_at"]:
+            known = _members[key] = (row["updated_at"], [r["sender"] for r in core.db.q(
+                "SELECT DISTINCT sender FROM social_messages WHERE chat_id = ? AND is_me = 0 AND kind != 'system'", (row["id"],))])
+        for sender in known[1]:
+            net.edge(index.get(f"person:{store.key_of(sender)}", ""), node_id)
+        for hit in names.find(row["title"]):
+            net.edge(hit, node_id)
 
 
 def _knowledge(core: "Core", user: dict, net: _Net, names: _Names, index: dict[str, str], contacts: dict[str, str]) -> None:
@@ -291,7 +318,7 @@ def excerpt(data: dict, limit: int = WIDGET_NODES) -> dict:
         for end in (e["a"], e["b"]):
             degree[end] = degree.get(end, 0) + 1
     newest = max((n["ts"] for n in data["nodes"]), default=0)
-    bonus = {"aegis": 1000, "ich": 1000, "datenbank": 60, "person": 40, "firma": 30, "ort": 30, "thema": 30, "ki": 15}
+    bonus = {"aegis": 1000, "ich": 1000, "datenbank": 60, "person": 40, "firma": 30, "ort": 30, "thema": 30, "ereignis": 25, "ki": 15}
 
     def rank(n: dict) -> float:
         fresh = max(0.0, 1 - (newest - n["ts"]) / (30 * 86400)) if n["ts"] else 0

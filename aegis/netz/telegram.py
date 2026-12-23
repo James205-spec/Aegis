@@ -3,10 +3,35 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from . import erinnern, graph, store
+from . import erinnern, graph, store, whatsapp
 
 if TYPE_CHECKING:
     from ..core import Core
+
+
+def _number(value: int) -> str:
+    return f"{value:,}".replace(",", ".")
+
+
+def _whatsapp(core: "Core", user: dict, wish: str) -> str:
+    """/gedaechtnis whatsapp: how far the chats are read; "an" and "aus" switch it."""
+    if wish in ("an", "ein", "lesen", "aus"):
+        try:
+            whatsapp.set_on(core, user, wish != "aus")
+        except store.NetzError as exc:
+            return str(exc)
+    state = whatsapp.status(core, user)
+    if state is None:
+        return "Es sind noch keine WhatsApp-Chats eingelesen."
+    if not state["on"]:
+        if wish == "aus":
+            return "Ægis liest keine WhatsApp-Chats mehr für das Wissensnetz. Was schon gemerkt ist, bleibt."
+        return (f"Ihre WhatsApp-Chats ({_number(state['messages'])} Nachrichten) sind noch nicht ins Wissensnetz gelesen.\n"
+                "Zum Starten: /gedaechtnis whatsapp an")
+    if state["left"]:
+        return (f"Ægis liest Ihre WhatsApp-Chats: noch {_number(state['left'])} von {_number(state['messages'])} Nachrichten.\n"
+                "Zum Anhalten: /gedaechtnis whatsapp aus")
+    return f"Alle WhatsApp-Chats sind gelesen ({_number(state['messages'])} Nachrichten). Neue Nachrichten kommen von selbst dazu."
 
 
 async def answer(core: "Core", user: dict, argument: str) -> str:
@@ -15,6 +40,8 @@ async def answer(core: "Core", user: dict, argument: str) -> str:
         on = store.set_auto(core, user["id"], argument.lower() != "aus")["auto"]
         return "Ægis merkt sich ab jetzt wieder Personen, Orte und Themen aus Ihren Gesprächen." if on else \
             "Ægis merkt sich ab jetzt nichts mehr von selbst. Das bisherige Wissensnetz bleibt."
+    if argument.lower().split(" ")[0] == "whatsapp":
+        return _whatsapp(core, user, argument.lower().removeprefix("whatsapp").strip())
     if argument.lower().startswith("vergiss "):
         name = argument[8:].strip()
         hits = store.find(core, user["id"], name)
@@ -35,7 +62,7 @@ async def answer(core: "Core", user: dict, argument: str) -> str:
     if known:
         known.sort(key=lambda n: -(n["last_seen"] or 0))
         lines += ["", "Aus dem Wissensnetz:"] if lines else ["Aus dem Wissensnetz:"]
-        for kind, title in (("person", "Personen"), ("ort", "Orte"), ("thema", "Themen"), ("firma", "Firmen")):
+        for kind, title in (("person", "Personen"), ("ort", "Orte"), ("thema", "Themen"), ("ereignis", "Ereignisse"), ("firma", "Firmen")):
             names = [n["name"] for n in known if n["kind"] == kind]
             if names:
                 lines.append(f"• {title}: " + ", ".join(names[:12]) + (" …" if len(names) > 12 else ""))

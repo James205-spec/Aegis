@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 
 from ..core import Core
 from ..deps import current_user, get_core
-from ..netz import graph, merken, store
+from ..netz import graph, merken, store, whatsapp
 
 router = APIRouter(prefix="/api/netz", tags=["netz"])
 
@@ -46,7 +46,8 @@ class MergeBody(BaseModel):
 
 
 class PrefsBody(BaseModel):
-    auto: bool
+    auto: bool | None = None
+    whatsapp: bool | None = None  # read the imported WhatsApp chats too
 
 
 @contextmanager
@@ -64,7 +65,7 @@ def _status(core: Core, user: dict) -> dict:
     waiting = merken.open_count(core, user["id"])
     return {"counts": store.counts(core, user["id"]), "auto": prefs["auto"], "older": merken.older_count(core, user["id"]),
             "catching_up": {"total": prefs["nachholen"], "left": waiting} if prefs["nachholen"] and waiting else None,
-            "waiting": merken.waiting(core), "here": not core.sync.is_client()}
+            "waiting": merken.waiting(core), "here": not core.sync.is_client(), "whatsapp": whatsapp.status(core, user)}
 
 
 def _ref(core: Core, user: dict, node_id: str) -> str:
@@ -99,9 +100,14 @@ def details(node_id: str, user: dict = Depends(current_user), core: Core = Depen
         raise HTTPException(exc.status, str(exc)) from exc
     titles = {r["id"]: r["title"] for r in core.db.q("SELECT c.id, c.title FROM conversations c WHERE c.user_id = ? AND c.id IN "
                                                      "(SELECT conversation_id FROM netz_fakten WHERE node_id = ?)", (uid, n["id"]))}
+    chats = {whatsapp.PREFIX + r["id"]: {"name": r["name"] or r["title"],
+                                         "href": f"#/whatsapp/kontakt/{r['contact_id']}" if r["contact_id"] else "#/whatsapp/kontakte"}
+             for r in core.db.q("SELECT c.id, c.title, c.contact_id, k.name FROM social_chats c LEFT JOIN social_contacts k ON "
+                                "k.id = c.contact_id WHERE c.user_id = ?", (uid,))}
     facts = [{"id": f["id"], "text": f["text"], "private": f["privat"], "origin": f["origin"],
               "date": dt.date.fromtimestamp(f["created_at"]).isoformat(),
-              "chat": {"id": f["conversation_id"], "title": titles[f["conversation_id"]]} if f["conversation_id"] in titles else None}
+              "chat": {"id": f["conversation_id"], "title": titles[f["conversation_id"]]} if f["conversation_id"] in titles else None,
+              "whatsapp": chats.get(f["conversation_id"])}
              for f in reversed(store.facts(core, uid, n["id"]))]
     return {"id": "ich" if n["kind"] == "ich" else "k:" + n["id"], "kind": n["kind"], "name": n["name"], "aliases": n["aliases"],
             "summary": n["summary"], "private": n["privat"], "facts": facts, "mentions": n["mentions"],
@@ -184,7 +190,11 @@ def merge(body: MergeBody, user: dict = Depends(current_user), core: Core = Depe
 @router.put("/einstellungen")
 def set_prefs(body: PrefsBody, user: dict = Depends(current_user), core: Core = Depends(get_core)):
     with _errors(core, user):
-        store.set_auto(core, user["id"], body.auto)
+        if body.auto is not None:
+            store.set_auto(core, user["id"], body.auto)
+        if body.whatsapp is not None:
+            whatsapp.set_on(core, user, body.whatsapp)
+            core.audit("netz_whatsapp", "an" if body.whatsapp else "aus", user)
     return _status(core, user)
 
 
@@ -192,6 +202,15 @@ def set_prefs(body: PrefsBody, user: dict = Depends(current_user), core: Core = 
 def catch_up(user: dict = Depends(current_user), core: Core = Depends(get_core)):
     with _errors(core, user):
         merken.catch_up(core, user["id"])
+    return _status(core, user)
+
+
+@router.delete("/whatsapp")
+def forget_whatsapp(user: dict = Depends(current_user), core: Core = Depends(get_core)):
+    """Takes back everything learned from WhatsApp chats; the chats themselves stay."""
+    with _errors(core, user):
+        whatsapp.forget_all(core, user["id"])
+    core.audit("netz_whatsapp", "gelöscht", user)
     return _status(core, user)
 
 

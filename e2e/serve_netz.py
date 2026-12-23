@@ -2,10 +2,12 @@
 
 ``POST /e2e/netz`` fills the account of the demo person Robin Falk: remembered people, places, topics and companies with
 facts and links, knowledge bases with documents, chats, dossiers, notes and the AI team, spread over the last four months
-(for the time lapse). ``POST /e2e/lesen`` runs one round of the background reader. No network needed.
+(for the time lapse). ``POST /e2e/lesen`` runs one round of the background reader. ``POST /e2e/whatsapp`` adds three WhatsApp
+chats; a scripted model reads them. No network needed.
 """
 from __future__ import annotations
 
+import json
 import random
 import secrets
 import sys
@@ -19,7 +21,7 @@ sys.path.insert(0, str(ROOT))
 from aegis.app import create_app  # noqa: E402
 from aegis.config import Config  # noqa: E402
 from aegis.db import now  # noqa: E402
-from aegis.netz import graph, merken, store  # noqa: E402
+from aegis.netz import graph, merken, store, whatsapp  # noqa: E402
 from aegis.team.service import team  # noqa: E402
 
 DAY = 86400
@@ -124,6 +126,58 @@ def seed(core) -> None:
     graph.touch(core, uid)
 
 
+# Contact or group, relation, days ago, messages (sender or None for Robin)
+WHATSAPP = [
+    ("Jonas Behrend", "familie", 40, [("Jonas Behrend", "Das Motorrad läuft wieder, neue Kette ist drauf"), (None, "Super! Dann fahren wir im Mai nach Norwegen, wie geplant"),
+                                      ("Jonas Behrend", "Ja, die Fähre nach Bergen ist gebucht. Ida will unbedingt die Fjorde sehen"), (None, "Ich bringe das Zelt mit")]),
+    ("Tilda Marquardt", "freunde", 25, [("Tilda Marquardt", "Meine Ausstellung im Kulturhaus Alma wird am 14. März eröffnet"), (None, "Wie schön, ich komme nach Lissabon!"),
+                                        ("Tilda Marquardt", "Nuno kocht für alle, danach hören wir Fado in der Altstadt"), (None, "Dann übe ich vorher Portugiesisch")]),
+    ("Segelgruppe Förde", "", 12, [("Jonas Behrend", "Die Regatta startet am 7. Juni in Laboe"), ("Wiebke Hansen", "Wir brauchen noch neue Segel, die Segelmacherei Tamm macht ein Angebot"),
+                                   (None, "Ich frage dort am Montag nach"), ("Wiebke Hansen", "Danach grillen wir am Strand von Laboe, wie jedes Jahr")]),
+]
+LEARNED = {
+    "Jonas Behrend": {"eintraege": [
+        {"name": "Motorrad", "art": "thema", "kurz": "Jonas schraubt und fährt gern", "fakten": ["Jonas hat am Motorrad eine neue Kette montiert."]},
+        {"name": "Norwegenreise im Mai", "art": "ereignis", "kurz": "Tour mit Jonas und Ida", "fakten": ["Die Fähre nach Bergen ist gebucht.", "Ida will die Fjorde sehen."]},
+        {"name": "Bergen", "art": "ort", "fakten": []}, {"name": "Ida Behrend", "art": "person", "fakten": []}],
+        "verbindungen": [{"von": "Jonas Behrend", "zu": "Motorrad", "was": "fährt"}, {"von": "ich", "zu": "Norwegenreise im Mai", "was": "plant"}, {"von": "Norwegenreise im Mai", "zu": "Bergen", "was": "führt nach"},
+                         {"von": "Ida Behrend", "zu": "Norwegenreise im Mai", "was": "fährt mit"}]},
+    "Tilda Marquardt": {"eintraege": [
+        {"name": "Ausstellung von Tilda", "art": "ereignis", "kurz": "Eröffnung am 14. März", "fakten": ["Tilda eröffnet ihre Ausstellung am 14. März im Kulturhaus Alma."]},
+        {"name": "Kulturhaus Alma", "art": "firma", "fakten": []}, {"name": "Nuno", "art": "person", "kurz": "kocht zur Eröffnung", "fakten": []},
+        {"name": "Fado", "art": "thema", "fakten": ["Tilda hört Fado in der Altstadt."]}, {"name": "Portugiesisch lernen", "art": "thema", "fakten": []}],
+        "verbindungen": [{"von": "Ausstellung von Tilda", "zu": "Kulturhaus Alma", "was": "findet statt in"}, {"von": "Tilda Marquardt", "zu": "Nuno", "was": "befreundet"}, {"von": "ich", "zu": "Portugiesisch lernen", "was": ""},
+                         {"von": "Kulturhaus Alma", "zu": "Lissabon", "was": "liegt in"}]},
+    "Segelgruppe Förde": {"eintraege": [
+        {"name": "Regatta", "art": "ereignis", "kurz": "am 7. Juni ab Laboe", "fakten": ["Die Regatta startet am 7. Juni in Laboe."]}, {"name": "Laboe", "art": "ort", "fakten": ["Dort wird nach der Regatta am Strand gegrillt."]},
+        {"name": "Segelmacherei Tamm", "art": "firma", "fakten": ["Macht ein Angebot für neue Segel."]}, {"name": "Segeln", "art": "thema", "fakten": []}, {"name": "Wiebke Hansen", "art": "person", "fakten": []}],
+        "verbindungen": [{"von": "Regatta", "zu": "Laboe", "was": "startet in"}, {"von": "Wiebke Hansen", "zu": "Regatta", "was": "organisiert"}, {"von": "Segelmacherei Tamm", "zu": "Segeln", "was": ""}]},
+}
+
+
+def seed_whatsapp(core) -> None:
+    from aegis.osint import ai as osint_ai
+    from aegis.social import store as social
+
+    user = core.db.one("SELECT * FROM users WHERE role = 'admin'")
+    for name, relation, ago, lines in WHATSAPP:
+        chat_id, start = secrets.token_hex(6), social.wall_now() - ago * DAY
+        contact = social.create_contact(core, user, name, relation)["id"] if relation else None
+        core.db.x("INSERT INTO social_chats(id, user_id, contact_id, title, kind, imported_at, updated_at) VALUES(?,?,?,?,?,?,?)",
+                  (chat_id, user["id"], contact, name, "einzel" if relation else "gruppe", now(), now()))
+        core.db.many("INSERT INTO social_messages(chat_id, ts, sender, is_me, text, digest) VALUES(?,?,?,?,?,?)",
+                     [(chat_id, start + i * 60, who or "Robin", int(who is None), text, secrets.token_hex(8)) for i, (who, text) in enumerate(lines)])
+        social._refresh_chat(core, chat_id)  # noqa: SLF001
+
+    async def ask(_core, _target, messages, temperature=0.1):
+        chat = next((name for name in LEARNED if name in messages[0]["content"].split("Antworte nur")[0]), "")
+        return json.dumps(LEARNED.get(chat, {}), ensure_ascii=False), "Test"
+
+    osint_ai.ask = ask
+    whatsapp.social_ai.text_model = lambda _core: ("mistral", "ministral-14b-latest")
+    graph.touch(core, user["id"])
+
+
 def main() -> None:
     config = Config.from_env()
     app = create_app(config)
@@ -131,6 +185,11 @@ def main() -> None:
     @app.post("/e2e/netz")
     def fill():
         seed(app.state.core)
+        return {"ok": True}
+
+    @app.post("/e2e/whatsapp")
+    def fill_whatsapp():
+        seed_whatsapp(app.state.core)
         return {"ok": True}
 
     @app.post("/e2e/lesen")

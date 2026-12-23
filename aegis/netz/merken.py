@@ -32,7 +32,7 @@ PER_ROUND = 3        # conversations per user and minute (the backlog of older c
 MAX_MESSAGES = 24
 MAX_CHARS = 12_000
 MAX_NODES = 8
-MAX_NEW_FACTS = 6
+MAX_NEW_FACTS = 8
 TRIES = 3
 FIRST_WAIT, LONGEST_WAIT = 300, 3600
 
@@ -47,14 +47,14 @@ _SECRET = re.compile(
     r"kreditkarte\w*|credit card|kontonummer)[^.]{0,40}(?:\d|:|„|\"|\bist\b|\blautet\b|\bis\b)"
     r"|\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){3,}|\b(?:\d[ -]?){13,19}\b", re.IGNORECASE)
 
-PROMPT = """Du pflegst das Wissensnetz von {name}: ein Gedächtnis aus Personen, Orten, Themen und Firmen, die in den Gesprächen mit dem KI-Assistenten vorkommen, und ihren Verbindungen.
+PROMPT = """Du pflegst das Wissensnetz von {name}: ein Gedächtnis aus Personen, Orten, Themen, Ereignissen und Firmen, die in den Gesprächen mit dem KI-Assistenten vorkommen, und ihren Verbindungen.
 
-Lies den neuen Gesprächsteil und halte fest, was {name} in Wochen noch nützt. Antworte nur mit JSON:
-{{"eintraege": [{{"name": "voller Name", "art": "person|ort|thema|firma|ich", "auch": ["anderer Name"], "kurz": "wer oder was das ist, ein kurzer Satz", "fakten": ["ein Satz je Angabe"], "veraltet": [Nummern überholter Angaben]}}],
+Lies den neuen Gesprächsteil und halte fest, was {name} in Wochen noch nützt. Antworte nur mit JSON, in einer Zeile ohne Einrückungen, leere Felder lässt du weg:
+{{"eintraege": [{{"name": "voller Name", "art": "person|ort|thema|ereignis|firma|ich", "auch": ["anderer Name"], "kurz": "wer oder was das ist, ein kurzer Satz", "fakten": ["ein Satz je Angabe"], "veraltet": [Nummern überholter Angaben]}}],
  "verbindungen": [{{"von": "Name", "zu": "Name", "was": "Beziehung in ein bis drei Wörtern"}}]}}
 
 Regeln:
-- Höchstens {limit} Einträge, nur eindeutig benannte. Eine Person ist ein Mensch, ein Ort eine Stadt, Adresse oder Einrichtung, ein Thema etwas, das {name} wirklich beschäftigt (Projekt, Hobby, Vorhaben, Fachgebiet) – nicht jedes Stichwort.
+- Höchstens {limit} Einträge, nur eindeutig benannte. Eine Person ist ein Mensch, ein Ort eine Stadt, Adresse oder Einrichtung, ein Thema etwas, das {name} wirklich beschäftigt (Projekt, Hobby, Vorhaben, Fachgebiet) – nicht jedes Stichwort. Ein Ereignis hat einen Zeitpunkt (Hochzeit, Umzug, Reise, Prüfung).
 - Angaben über {name} selbst kommen unter "name": "ich", "art": "ich".
 - Merke, was {name} sagt oder im Gespräch als Ergebnis festgehalten wurde. Allgemeinwissen, Vermutungen, Höflichkeiten und einmalige Kleinigkeiten lässt du weg. Erfinde nichts.
 - Jede Angabe steht für sich allein verständlich und nennt Zeitangaben als Datum (heute ist der {today}).
@@ -175,7 +175,7 @@ def _known_block(core: "Core", user: dict, text: str, private: bool) -> tuple[st
 
 
 async def _ask(core: "Core", user: dict, target: tuple[str, str], messages: list[dict], private: bool) -> tuple[dict, dict]:
-    from ..osint.ai import ask, json_from
+    from ..osint.ai import ask
     from ..tresor import vault
 
     talk = "\n\n".join(f"{user['name'] if m['role'] == 'user' else 'Assistent'}: {m['text']}" for m in messages)
@@ -190,61 +190,136 @@ async def _ask(core: "Core", user: dict, target: tuple[str, str], messages: list
                                          {"role": "user", "content": vault.redact(core, content)}])
     from ..llm import thinking
 
-    return json_from(thinking.strip(answer)), numbers
+    return data_from(thinking.strip(answer)), numbers
+
+
+def data_from(answer: str) -> dict:
+    """The answer as data. One that was cut off at the length limit still counts up to its last complete entry."""
+    from ..osint.ai import json_from
+
+    try:
+        return json_from(answer)
+    except ValueError:
+        start = re.search(r'"eintraege"\s*:\s*\[', answer)
+        entries, at, decoder = [], start.end() if start else len(answer), json.JSONDecoder()
+        while (at := answer.find("{", at)) >= 0:
+            try:
+                entry, at = decoder.raw_decode(answer, at)
+            except ValueError:
+                break
+            entries.append(entry)
+        if not entries:
+            raise
+        return {"eintraege": entries}
 
 
 def _list(value: Any) -> list:
     return value if isinstance(value, list) else [value] if value else []
 
 
+class Origin:
+    """Where a learned text comes from: what is refused, which date applies, and what to note next to an entry."""
+
+    ref = ""                 # kept with facts and links, so that they can be taken back with their source
+    limit = MAX_NODES
+
+    def __init__(self, conversation_id: str = "", when: float | None = None) -> None:
+        self.ref, self.conversation_id, self._when = conversation_id, conversation_id, when
+
+    def refused(self, *texts: str) -> bool:
+        return any(_SECRET.search(t) for t in texts)
+
+    def entry(self, name: str, kind: str, aliases: list[Any]) -> tuple[str, list[Any], float | None] | None:
+        """The name to store it under and its date – ``None``: not this one."""
+        return name, aliases, self._when
+
+    def person(self, name: str) -> dict | None:
+        """Somebody a link names although the answer has no entry for them."""
+        return None
+
+    def when(self, text: str) -> float | None:
+        return self._when
+
+    def learned(self, node: dict, when: float | None) -> None:
+        """Called for every entry that was stored."""
+
+    def finished(self, found: list[dict], private: bool) -> None:
+        """Called once at the end with all entries of this part."""
+
+
+class _Conversation(Origin):
+    def __init__(self, core: "Core", user_id: int, conversation_id: str, when: float | None) -> None:
+        super().__init__(conversation_id, when)
+        self.core, self.user_id = core, user_id
+
+    def learned(self, node: dict, when: float | None) -> None:
+        if self.conversation_id and node["kind"] != "ich":
+            store.source(self.core, self.user_id, node["id"], self.conversation_id, when or now())
+
+
+def _written(name: Any) -> str:
+    """Small models like to write names as identifiers ("Uni_Kiel")."""
+    return " ".join(str(name or "").replace("_", " ").split())
+
+
 def apply(core: "Core", user: dict, data: dict, *, conversation_id: str = "", private: bool = False,
-          when: float | None = None, numbers: dict[int, str] | None = None) -> dict:
+          when: float | None = None, numbers: dict[int, str] | None = None, origin: Origin | None = None) -> dict:
     """Stores the model's answer. Everything in it is untrusted: unknown kinds, empty names and secrets fall out."""
     uid = user["id"]
+    origin = origin or _Conversation(core, uid, conversation_id, when)
     known = store.nodes(core, uid, blocked=True)
     found: dict[str, dict] = {}
     learned = {"knoten": 0, "fakten": 0, "verbindungen": 0}
     me = {store.key_of(user["name"]), "ich", "nutzer", "du"}
 
     def by_name(name: Any) -> dict | None:
-        key = store.key_of(str(name or ""))
+        name = _written(name)
+        key = store.key_of(name)
         if key in me:
             return store.myself(core, uid)
-        return found.get(key) or next((n for n in [store.resolve(known, str(name or ""))] if n and n["status"] == "aktiv"), None)
+        return found.get(key) or next((n for n in [store.resolve(known, name)] if n and n["status"] == "aktiv"),
+                                     None) or origin.person(name)
 
-    for item in _list(data.get("eintraege"))[:MAX_NODES]:
-        if not isinstance(item, dict):
-            continue
-        name, kind = str(item.get("name") or "").strip(), str(item.get("art") or "").strip().lower()
+    entries = [item for item in _list(data.get("eintraege"))[:origin.limit] if isinstance(item, dict)]
+    links = [*_list(data.get("verbindungen")), *(link for item in entries for link in _list(item.get("verbindungen")))]
+    for item in entries:
+        name, kind = _written(item.get("name")), str(item.get("art") or "").strip().lower()
         if kind == "ich" or store.key_of(name) in me:
             node = store.myself(core, uid)
-        elif kind not in store.CHOICES or not store.usable_name(name) or store.ambiguous(known, name, kind):
+        elif kind not in store.CHOICES or not store.usable_name(name) or origin.refused(name):
             continue
         else:
+            placed = origin.entry(name, kind, [_written(a) for a in _list(item.get("auch"))[:4] if isinstance(a, str)])
+            if placed is None or store.ambiguous(known, placed[0], kind):
+                continue
             before = {n["id"] for n in known}
             summary = str(item.get("kurz") or "")
-            node = store.upsert(core, uid, name, kind, aliases=_list(item.get("auch"))[:4],
-                                summary="" if _SECRET.search(summary) else summary, private=private, when=when,
-                                conversation_id=conversation_id, known=known)
+            node = store.upsert(core, uid, placed[0], kind, aliases=placed[1], summary="" if origin.refused(summary) else summary,
+                                private=private, when=placed[2], known=known)
             if node is None:  # the user does not want this one remembered
                 continue
+            origin.learned(node, placed[2])
             learned["knoten"] += node["id"] not in before
+            found[store.key_of(placed[0])] = node
         found[store.key_of(name)] = node
         for number in _list(item.get("veraltet")):
             fact_id = (numbers or {}).get(int(number)) if str(number).isdigit() else None
             if fact_id:  # what the user wrote or corrected stays
                 core.db.x("DELETE FROM netz_fakten WHERE id = ? AND node_id = ? AND origin = 'ki'", (fact_id, node["id"]))
         for text in _list(item.get("fakten"))[:MAX_NEW_FACTS]:
-            if isinstance(text, str) and len(text.strip()) >= 6 and not _SECRET.search(text):
-                learned["fakten"] += store.add_fact(core, uid, node["id"], text, private=private, when=when,
-                                                    conversation_id=conversation_id) is not None
-    for item in _list(data.get("verbindungen"))[:MAX_NODES * 2]:
+            if isinstance(text, str) and len(text.strip()) >= 6 and not origin.refused(text):
+                learned["fakten"] += store.add_fact(core, uid, node["id"], text, private=private, when=origin.when(text),
+                                                    conversation_id=origin.ref) is not None
+    for item in links[:origin.limit * 4]:
         if not isinstance(item, dict):
             continue
         a, b = by_name(item.get("von")), by_name(item.get("zu"))
+        label = str(item.get("was") or "")
         if a and b and a["id"] != b["id"]:
-            store.link(core, uid, a["id"], b["id"], str(item.get("was") or ""), private=private, when=when)
+            store.link(core, uid, a["id"], b["id"], "" if origin.refused(label) else label, private=private, when=when,
+                       source=origin.ref)
             learned["verbindungen"] += 1
+    origin.finished(list(found.values()), private)
     return learned
 
 
@@ -288,6 +363,8 @@ async def run_due(core: "Core") -> int:
         return 0
     count = 0
     async with _lock:
+        from . import whatsapp
+
         for user in core.db.q("SELECT * FROM users WHERE active = 1"):
             for conv in due(core, user["id"]):
                 try:
@@ -300,6 +377,13 @@ async def run_due(core: "Core") -> int:
                 count += 1
             if store.prefs(core, user["id"])["nachholen"] and not open_count(core, user["id"]):
                 core.db.x("UPDATE netz_prefs SET nachholen = 0, updated_at = ? WHERE user_id = ?", (now(), user["id"]))
+        try:
+            count += await whatsapp.run_due(core)
+        except (LLMError, store.NetzError) as exc:
+            log.info("Wissensnetz wartet: %s", exc)
+            _reason[key] = str(exc)
+            _wait[key] = (time.monotonic() + pause, min(pause * 2, LONGEST_WAIT))
+            return count
     _wait.pop(key, None)
     _reason.pop(key, None)
     return count
@@ -322,13 +406,22 @@ async def loop(core: "Core") -> None:
 
 
 def progress_items(core: "Core", user: dict) -> list[dict]:
+    from . import whatsapp
+
+    out = []
     total = store.prefs(core, user["id"])["nachholen"]
     left = open_count(core, user["id"]) if total else 0
-    if not total or not left:
-        return []
-    done = max(0, total - left)
-    return [{"titel": "Wissensnetz: frühere Gespräche", "prozent": 100 * done / total,
-             "stand": f"{done} von {total} Gesprächen gelesen", "link": "#/netz"}]
+    if total and left:
+        done = max(0, total - left)
+        out.append({"titel": "Wissensnetz: frühere Gespräche", "prozent": 100 * done / total,
+                    "stand": f"{done} von {total} Gesprächen gelesen", "link": "#/netz"})
+    chats = whatsapp.status(core, user)
+    if chats and chats["run"]:
+        total = chats["run"]["total"]
+        done = total - chats["run"]["left"]
+        out.append({"titel": "Wissensnetz: WhatsApp-Chats", "prozent": 100 * done / total,
+                    "stand": f"{done} von {total} Nachrichten gelesen", "link": "#/netz"})
+    return out
 
 
 progress.register("wissensnetz", "Wissensnetz", progress_items, ("gedächtnis", "netz", "merken"))

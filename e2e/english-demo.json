@@ -668,6 +668,8 @@
     "Steuerberaterin": "tax adviser",
     "Freundin": "friend",
     "wohnt in": "lives in",
+    "führt nach": "leads to",
+    "fährt mit": "comes along",
     "leitet": "runs",
     "Vater von": "father of",
     "baut die Theke": "is building the counter",
@@ -821,11 +823,23 @@
     "Klick bei x 824, y 218 (Punkt auf dem letzten Bildschirmfoto)": "Click at x 824, y 218 (point on the last screenshot)",
     "Offene Programme und Fenster auflisten": "List open programs and windows",
     "München": "Munich",
-    "Vertrieb": "Sales"
+    "Vertrieb": "Sales",
+    "Norwegenreise im Mai": "Trip to Norway in May",
+    "Tour mit Jonas und Ida": "Tour with Jonas and Ida",
+    "Ida will die Fjorde sehen.": "Ida wants to see the fjords.",
+    "Die Fähre nach Bergen ist gebucht.": "The ferry to Bergen is booked.",
+    "Segelgruppe Förde": "Fjord sailing group",
+    "Ausstellung von Tilda": "Tilda's exhibition",
+    "Kulturhaus Alma": "Alma arts center",
+    "Segelmacherei Tamm": "Tamm Sailmakers",
+    "Portugiesisch lernen": "Learning Portuguese"
   },
   "pages": {
     "/mails/": {
       "An": "To"
+    },
+    "#/netz": {
+      "Alles": "All"
     }
   }
 }

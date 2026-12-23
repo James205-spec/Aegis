@@ -792,7 +792,7 @@ function knowledgeNet({ data }) {
   const counts = data?.counts || {};
   const host = h('div', { class: 'nz-graph', role: 'img', 'aria-label': t('widgets.netzLabel', { n: num(data?.total || 0) }) });
   const box = h('div', { class: 'nz-widget' }, host,
-    h('div', { class: 'nz-widget-foot' }, ['person', 'ort', 'thema', 'firma', 'datenbank'].filter((kind) => counts[kind])
+    h('div', { class: 'nz-widget-foot' }, ['person', 'thema', 'ort', 'ereignis', 'firma', 'datenbank'].filter((kind) => counts[kind])
       .map((kind) => h('span', {}, kindMark(kind, 12), h('b', {}, num(counts[kind])), t(`netz.kinds.${kind}`)))));
   const graph = createGraph(host, { mini: true, onSelect: (id) => { if (id) navigate(`#/netz?k=${encodeURIComponent(id)}`); } });
   graph.setData(data?.nodes || [], data?.edges || []);
@@ -803,7 +803,7 @@ function knowledgeNet({ data }) {
  *  space: 3D-Widget auf dunklem Weltraum-Grund, bare: ohne Kopfzeile }. */
 export const RENDER = lazy(() => ({
   ki_gehirn: { render: brain, space: true, link: [t('widgets.labor'), '#/labor'] },
-  wissensnetz: { render: knowledgeNet, link: [t('widgets.netz'), '#/netz'] },
+  wissensnetz: { render: knowledgeNet, space: true, link: [t('widgets.netz'), '#/netz'] },
   team_orbit: { render: orbit, space: true, link: [t('widgets.team'), '#/team'] },
   kosten_3d: { render: landscape, space: true, link: [t('widgets.verbrauch'), '#/verbrauch'] },
   wissen_galaxie: { render: galaxy, space: true, link: [t('widgets.wissen'), '#/wissen'] },

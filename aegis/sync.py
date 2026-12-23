@@ -62,6 +62,7 @@ ENCRYPTED_PREFIX = "aes256gcm:v1:"
 # „In Wissensdatenbank speichern“) und der Abgleich selbst.
 EXCLUDED_TABLES = {"sessions", "login_attempts", "telegram_links", "push_subscriptions", "sanction_entries",
                    "sanction_lists", "local_research", "team_pending", "desktop_zugriff_tg",
+                   "netz_wa_stand",  # reading position in WhatsApp chats: message numbers of this database
                    "vault_local"}  # vault_local: bunq-Sitzung u. Ä., an das Gerät gebunden
 # Der VAPID-Schlüssel gehört zum Pi (sonst verlieren iPhones ihre Mitteilungen); Ollama-Adresse, „Mac rechnet mit“ und
 # „Modelle angleichen“ gehören zum jeweiligen Gerät (aegis/localai), ebenso welches Training in seinen Modellen steckt.

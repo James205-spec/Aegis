@@ -5,6 +5,21 @@ itself; Mac and PC fetch it from the Pi – or, without a server, from GitHub �
 [Updates](docs/builds.md)). There is no GitHub build.
 The entries up to 0.82.2 are short summaries.
 
+## 0.158.0 – 2026-12-23
+
+### Knowledge net: WhatsApp chats are read through, colors of Ægis
+
+- **WhatsApp chats by content:** until now a chat only added its contact to the net. Now Ægis reads the imported chats through from
+  the first message on and remembers what they are about: topics, people, places, events with their date and companies, and how they
+  are connected. One tap on the page starts it, with the number of messages and the cost beforehand; new messages then follow by
+  themselves. Also in the chat and as `/gedaechtnis whatsapp` on Telegram.
+- **Where it comes from:** every fact names the date and the chat. Names nobody has written are thrown out. Deleting a contact or a
+  chat takes back what was learned only from it; everything from WhatsApp can be deleted at once.
+- **New kinds:** events and WhatsApp groups with their members.
+- **Colors:** the net and its start page widget take their colors from the chosen color world and stand on the same dark sky as the
+  other 3D widgets, in the light theme too.
+- Details: [docs/knowledge-graph.md](docs/knowledge-graph.md#reading-whatsapp-chats).
+
 ## 0.157.1 – 2026-12-23
 
 ### Roadmap housekeeping

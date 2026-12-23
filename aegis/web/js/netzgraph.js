@@ -9,23 +9,26 @@
 // i18n: all texts from the catalog
 import { h, iconPath, zoomK } from './ui.js';
 
-/** Looks per kind: colour variable, shape, base radius, icon. Shape carries the meaning too – colour alone never does. */
+/** Looks per kind: colour, shape, base radius, icon. The colours (css/netz.css) all come from the colour world of Ægis, so
+ *  they are close relatives – shape and symbol tell the kinds apart, colour alone never does. */
 export const KINDS = {
-  aegis: { color: '--accent', shape: 'circle', size: 13, icon: 'spark', solid: true },
-  ich: { color: '--text', shape: 'circle', size: 11, icon: 'user', solid: true },
-  person: { color: '--series-1', shape: 'circle', size: 6.5, icon: 'user', glow: true, name: true },
-  ort: { color: '--series-3', shape: 'circle', size: 5.5, icon: 'mappin', glow: true, name: true },
-  thema: { color: '--series-4', shape: 'circle', size: 5.5, icon: 'bulb', glow: true, name: true },
-  firma: { color: '--series-7', shape: 'hexagon', size: 6, icon: 'building', glow: true, name: true },
-  datenbank: { color: '--series-2', shape: 'square', size: 9, icon: 'book', glow: true },
-  dokument: { color: '--series-2', shape: 'square', size: 2.8, icon: 'file' },
-  akte: { color: '--series-5', shape: 'diamond', size: 5, icon: 'folder' },
-  recherche: { color: '--series-5', shape: 'diamond', size: 4, icon: 'radar' },
-  projekt: { color: '--series-5', shape: 'square', size: 5, icon: 'code' },
-  ki: { color: '--accent', shape: 'hexagon', size: 6, icon: 'cpu' },
-  chat: { color: '--text-3', shape: 'ring', size: 3.4, icon: 'chat' },
-  notiz: { color: '--text-3', shape: 'circle', size: 3, icon: 'pen' },
-  merksatz: { color: '--text-3', shape: 'circle', size: 2.6, icon: 'memory' },
+  aegis: { color: '--nz-aegis', shape: 'circle', size: 14, icon: 'spark', solid: true, glow: true, orb: true },
+  ich: { color: '--nz-ich', shape: 'circle', size: 12, icon: 'user', solid: true, glow: true, orb: true },
+  person: { color: '--nz-person', shape: 'circle', size: 6.5, icon: 'user', glow: true, name: true, orb: true },
+  ort: { color: '--nz-ort', shape: 'circle', size: 5.5, icon: 'mappin', glow: true, name: true, orb: true },
+  thema: { color: '--nz-thema', shape: 'circle', size: 5.8, icon: 'bulb', glow: true, name: true, orb: true },
+  ereignis: { color: '--nz-ereignis', shape: 'diamond', size: 5.6, icon: 'calendar', glow: true, name: true, orb: true },
+  firma: { color: '--nz-firma', shape: 'hexagon', size: 6, icon: 'building', glow: true, name: true, orb: true },
+  datenbank: { color: '--nz-datenbank', shape: 'square', size: 8.5, icon: 'book', glow: true, orb: true },
+  dokument: { color: '--nz-dokument', shape: 'square', size: 2.6, icon: 'file' },
+  akte: { color: '--nz-akte', shape: 'square', size: 5, icon: 'folder' },
+  recherche: { color: '--nz-akte', shape: 'square', size: 4, icon: 'radar' },
+  projekt: { color: '--nz-akte', shape: 'square', size: 5, icon: 'code' },
+  ki: { color: '--nz-aegis', shape: 'hexagon', size: 6, icon: 'cpu', orb: true },
+  chat: { color: '--nz-leise', shape: 'ring', size: 3.2, icon: 'chat' },
+  gruppe: { color: '--nz-gruppe', shape: 'ring', size: 6.5, icon: 'bubbles', name: true },
+  notiz: { color: '--nz-leise', shape: 'circle', size: 2.8, icon: 'pen' },
+  merksatz: { color: '--nz-leise', shape: 'circle', size: 2.4, icon: 'memory' },
 };
 export const DEFAULTS = { size: 1, thickness: 1, labels: 1, arrows: false, center: 1, repel: 1, link: 1, distance: 1 };
 
@@ -106,19 +109,25 @@ export function createGraph(host, options = {}) {
   // --- Colours ---------------------------------------------------------------------------------------------------
   function readColors() {
     const css = getComputedStyle(host);
-    const value = (name) => css.getPropertyValue(name).trim() || '#888';
+    // The colours are mixed from the colour world (color-mix): let the browser work them out on an element
+    const probe = h('i', { hidden: true }); host.append(probe);
+    const value = (name) => { probe.style.color = ''; probe.style.color = `var(${name})`; return hexOf(getComputedStyle(probe).color); };
     colors = Object.fromEntries(Object.entries(KINDS).map(([kind, look]) => [kind, value(look.color)]));
-    colors.text = value('--text'); colors.soft = value('--text-3');
-    colors.surface = value(options.surface || '--chart-surface'); colors.accent = value('--accent');
-    colors.dark = luminance(colors.surface) < 0.4;
+    colors.text = value('--nz-text'); colors.soft = value('--nz-soft'); colors.line = value('--nz-line');
+    colors.surface = value('--nz-ground'); colors.accent = value('--nz-aegis');
     colors.font = css.fontFamily || 'sans-serif';
+    probe.remove();
     glows = {};
     dirty = true; wake();
   }
-  function luminance(color) {
-    const probe = ctx; probe.fillStyle = '#000'; probe.fillStyle = color;
-    const hex = probe.fillStyle;
-    if (!hex.startsWith('#')) return 0;
+  /** Any CSS colour as #rrggbb: painted once and read back, because browsers write mixed colours in their own way. */
+  function hexOf(color) {
+    const dot = document.createElement('canvas'); dot.width = 1; dot.height = 1;
+    const g = dot.getContext('2d', { willReadFrequently: true });
+    g.fillStyle = '#888'; g.fillStyle = color; g.fillRect(0, 0, 1, 1);
+    return `#${[...g.getImageData(0, 0, 1, 1).data].slice(0, 3).map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+  }
+  function luminance(hex) {
     const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
     return 0.2126 * r + 0.7152 * g + 0.0722 * b;
   }
@@ -128,12 +137,24 @@ export function createGraph(host, options = {}) {
       const c = document.createElement('canvas'); c.width = 64; c.height = 64;
       const g = c.getContext('2d');
       const grad = g.createRadialGradient(32, 32, 4, 32, 32, 32);
-      grad.addColorStop(0, color); grad.addColorStop(1, 'rgba(0,0,0,0)');
-      g.globalAlpha = 0.55; g.fillStyle = grad;
+      grad.addColorStop(0, color); grad.addColorStop(0.45, `${color}55`); grad.addColorStop(1, `${color}00`);
+      g.globalAlpha = 0.7; g.fillStyle = grad;
       g.beginPath(); g.arc(32, 32, 32, 0, TAU); g.fill();
       glows[color] = c;
     }
     return glows[color];
+  }
+  /** The light that falls on a node from above, the same for every colour. */
+  function shine() {
+    if (!glows.shine) {
+      const c = document.createElement('canvas'); c.width = 64; c.height = 64;
+      const g = c.getContext('2d');
+      const grad = g.createRadialGradient(26, 20, 2, 32, 32, 32);
+      grad.addColorStop(0, 'rgba(255,255,255,.62)'); grad.addColorStop(0.45, 'rgba(255,255,255,.12)'); grad.addColorStop(0.7, 'rgba(255,255,255,0)'); grad.addColorStop(1, 'rgba(4,8,30,.34)');
+      g.fillStyle = grad; g.beginPath(); g.arc(32, 32, 32, 0, TAU); g.fill();
+      glows.shine = c;
+    }
+    return glows.shine;
   }
 
   // --- Data ------------------------------------------------------------------------------------------------------
@@ -327,7 +348,7 @@ export function createGraph(host, options = {}) {
 
     // Links: all quiet ones in one stroke, the highlighted ones on top
     ctx.lineWidth = thin(clamp(0.9 * cam.k, 0.55, 1.6) * set.thickness);
-    ctx.strokeStyle = colors.soft; ctx.globalAlpha = (colors.dark ? 0.3 : 0.38) * dim;
+    ctx.strokeStyle = colors.line; ctx.globalAlpha = 0.42 * dim;
     ctx.beginPath();
     const bright = [];
     for (const e of edges) {
@@ -338,7 +359,7 @@ export function createGraph(host, options = {}) {
       ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
     }
     ctx.stroke();
-    if (set.arrows && cam.k > 0.45) { ctx.fillStyle = colors.soft; ctx.beginPath(); edges.forEach((e) => { if (!lit(e) && seen(nodes[e.a]) && seen(nodes[e.b])) arrow(e); }); ctx.fill(); }
+    if (set.arrows && cam.k > 0.45) { ctx.fillStyle = colors.line; ctx.beginPath(); edges.forEach((e) => { if (!lit(e) && seen(nodes[e.a]) && seen(nodes[e.b])) arrow(e); }); ctx.fill(); }
     if (bright.length) {
       ctx.globalAlpha = 0.25 + 0.6 * mix; ctx.strokeStyle = colors.accent; ctx.fillStyle = colors.accent;
       ctx.lineWidth = thin(1.6 * set.thickness);
@@ -369,23 +390,27 @@ export function createGraph(host, options = {}) {
     for (const key of order) {
       const [kind, on] = key.split('|'); const list = groups.get(key); const look = KINDS[kind] || KINDS.notiz;
       const strength = on === '1' ? 1 : dim;
-      if (look.glow && colors.dark && strength > 0.5) {
-        ctx.globalAlpha = 0.5 * strength; const g = glow(colors[kind]);
-        list.forEach((n) => { const s = n.r * 3.1 * n.pop; ctx.drawImage(g, n.x - s, n.y - s, s * 2, s * 2); });
+      if (look.glow && strength > 0.5) {
+        ctx.globalAlpha = 0.62 * strength; const g = glow(colors[kind]);
+        list.forEach((n) => { const s = n.r * (look.solid ? 3.6 : 3) * n.pop; ctx.drawImage(g, n.x - s, n.y - s, s * 2, s * 2); });
       }
       // A ring in the colour of the background keeps overlapping marks apart
       ctx.globalAlpha = strength; ctx.beginPath();
       list.forEach((n) => shapePath(ctx, look.shape === 'ring' ? 'circle' : look.shape, n.x, n.y, n.r * n.pop));
       ctx.lineWidth = thin(3); ctx.strokeStyle = colors.surface; ctx.stroke();
       if (look.shape === 'ring') { ctx.fillStyle = colors.surface; ctx.fill(); ctx.lineWidth = Math.max(thin(1.4), 1.3); ctx.strokeStyle = colors[kind]; ctx.stroke(); } else { ctx.fillStyle = colors[kind]; ctx.fill(); }
+      if (look.orb && look.shape === 'circle') {
+        ctx.globalAlpha = strength * 0.85;
+        list.forEach((n) => { if (n.r * cam.k > 3.5) { const s = n.r * n.pop; ctx.drawImage(shine(), n.x - s, n.y - s, s * 2, s * 2); } });
+      }
       // Symbols appear as soon as there is room for them
       list.forEach((n) => {
         const room = n.r * cam.k;
-        if (room < 8.5 || look.shape === 'ring') return;
+        if (room < 8.5 || kind === 'chat') return;
         icons[look.icon] ||= new Path2D(iconPath(look.icon));
         const s = (n.r * 1.16) / 24;
         ctx.save(); ctx.globalAlpha = strength * clamp((room - 8.5) / 3, 0, 1); ctx.translate(n.x - 12 * s, n.y - 12 * s); ctx.scale(s, s);
-        ctx.lineWidth = 2; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = luminance(colors[kind]) > 0.36 ? '#0b1020' : '#fff';
+        ctx.lineWidth = 2; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = look.shape === 'ring' ? colors[kind] : luminance(colors[kind]) > 0.3 ? '#0a1030' : '#fff';
         ctx.stroke(icons[look.icon]); ctx.restore();
       });
     }
