@@ -26,6 +26,7 @@ READ, MODIFY = 0x1200A9, 0x1301BF  # read and execute / the same plus write and 
 INHERIT = 3  # files and folders below
 ALL_PACKAGES = "S-1-15-2-1"
 INTERNET = "S-1-15-3-1"  # the capability internetClient: out to the internet, neither the home network nor this computer
+CONTAINERS = "aegis.run."  # names of the containers: this and a number made from the folder
 PROGRAMS = "aegisPrograms"  # own capability: whoever has it may read the folders of the language runtimes
 
 
@@ -107,6 +108,12 @@ if os.name == "nt":
     kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
     kernel32.ExitProcess.argtypes = [wintypes.UINT]
     kernel32.LocalFree.argtypes = [ctypes.c_void_p]
+    kernel32.TerminateJobObject.argtypes = [wintypes.HANDLE, wintypes.UINT]
+    userenv = ctypes.WinDLL("userenv")
+    userenv.CreateAppContainerProfile.argtypes = [wintypes.LPCWSTR] * 3 + [ctypes.c_void_p, wintypes.DWORD,
+                                                                           ctypes.POINTER(ctypes.c_void_p)]
+    userenv.DeleteAppContainerProfile.argtypes = [wintypes.LPCWSTR]
+    advapi32.FreeSid.argtypes = [ctypes.c_void_p]
     advapi32.ConvertStringSidToSidW.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(ctypes.c_void_p)]
     advapi32.GetNamedSecurityInfoW.argtypes = [wintypes.LPCWSTR, ctypes.c_int, wintypes.DWORD, ctypes.c_void_p,
                                                ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p), ctypes.c_void_p,
@@ -174,7 +181,14 @@ class Container:
 
     def __init__(self, spec: dict) -> None:
         folder = os.path.realpath(spec["folder"])
-        sid = container_sid("aegis." + hashlib.sha256(folder.lower().encode()).hexdigest()[:32])
+        self.name = CONTAINERS + hashlib.sha256(folder.lower().encode()).hexdigest()[:32]
+        sid, created = container_sid(self.name), ctypes.c_void_p()
+        # Windows only starts containers it has registered (a key in the registry and an empty folder of its own)
+        result = userenv.CreateAppContainerProfile(self.name, "Ægis", "Ægis", None, 0, ctypes.byref(created))
+        if created:
+            advapi32.FreeSid(created)
+        if result and result & 0xFFFFFFFF != 0x800700B7:  # it exists already
+            raise ctypes.WinError(result & 0xFFFF)
         if sid not in permissions(folder):
             grant(folder, sid, MODIFY)
         self.sid = _to_sid(sid)
@@ -214,6 +228,12 @@ class Container:
                                        ctypes.byref(info), ctypes.byref(process)))
         kernel32.CloseHandle(process.thread)
         return process.process
+
+
+    def end(self, code: int) -> None:
+        """Ends what the program has left running and removes the registration."""
+        kernel32.TerminateJobObject(self.job, code)
+        userenv.DeleteAppContainerProfile(self.name)
 
 
 def bridge(container: Container, port: int, inner: int) -> None:
@@ -288,11 +308,13 @@ def main(argv: list[str]) -> int:
         if spec["port"]:
             bridge(container, spec["port"], inner)
     except OSError as exc:
+        container.end(126)
         complain(f"Programm „{cmd[0]}“ lässt sich nicht abgeschottet starten: {exc}")
         return 126
     kernel32.WaitForSingleObject(process, 0xFFFFFFFF)
     code = wintypes.DWORD()
     kernel32.GetExitCodeProcess(process, ctypes.byref(code))
+    container.end(code.value)
     kernel32.ExitProcess(code.value)  # exit codes like 0xC0000005 are too big for sys.exit
     return 0
 

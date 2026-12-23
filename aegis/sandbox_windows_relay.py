@@ -101,7 +101,10 @@ def outside(source, target, port):
     def accept():
         number = 0
         while True:
-            connection, _ = server.accept()
+            try:
+                connection, _ = server.accept()
+            except OSError:
+                return  # closed: the helper has ended
             number += 1
             link.attach(number, connection)
 
