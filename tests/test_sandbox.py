@@ -14,7 +14,8 @@ from aegis.team.service import team
 
 from .conftest import EMPLOYEE, login_as, make_user
 
-needs_sandbox = pytest.mark.skipif(sandbox.abi() < sandbox.STRICT_ABI, reason="needs Landlock of Linux 6.12 or newer")
+needs_sandbox = pytest.mark.skipif(not sandbox.strict(), reason="this system can't isolate programs completely")
+needs_landlock = pytest.mark.skipif(sandbox.abi() < sandbox.STRICT_ABI, reason="needs Landlock of Linux 6.12 or newer")
 
 
 @pytest.fixture(autouse=True)
@@ -140,11 +141,30 @@ def test_test_server_of_an_employee_listens_but_sees_nothing(admin, core, employ
     assert refused.status_code >= 400 and "npm install" in refused.json()["detail"]
 
 
-@needs_sandbox
+@needs_landlock
 def test_the_launcher_refuses_to_start_unprotected(tmp_path):
     broken = subprocess.run([sys.executable, "-I", "-S", str(sandbox.LAUNCHER), "{}", "echo", "ungeschützt"],
                             capture_output=True, text=True)
     assert broken.returncode == 126 and "ungeschützt" not in broken.stdout
+
+
+@pytest.mark.parametrize("system", ["darwin", "win32"])
+def test_macos_and_windows_bring_their_own_part(monkeypatch, system):
+    """Everybody only talks to aegis/sandbox.py, which passes the question on."""
+    import types
+
+    part = types.ModuleType(f"aegis.{sandbox.BACKENDS[system]}")
+    part.strict = part.offline = lambda: True
+    part.wrap = lambda cmd, folder, data_dir, *, programs=(), network=False, port=None: ["box", *cmd, *programs]
+    monkeypatch.setattr(sandbox.sys, "platform", system)
+    monkeypatch.setitem(sys.modules, part.__name__, part)
+    assert sandbox.strict() and sandbox.offline()
+    assert sandbox.wrap(["node", "x.js"], "/a", "/b", programs=("npm",)) == ["box", "node", "x.js", "npm"]
+    # Without the module nothing is isolated, and nobody claims it
+    monkeypatch.delitem(sys.modules, part.__name__)
+    monkeypatch.setitem(sandbox.BACKENDS, system, "sandbox_missing")
+    monkeypatch.setattr(sandbox, "abi", lambda: 0)
+    assert not sandbox.strict() and sandbox.wrap(["node"], "/a", "/b", port=1) == ["node"]
 
 
 def test_tools_never_open_up_the_data_folder(tmp_path, monkeypatch):

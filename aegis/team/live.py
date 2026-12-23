@@ -194,7 +194,7 @@ async def _wait_port(server: Server) -> bool:
 
 
 NO_SANDBOX = ("Testserver mit eigenem Programm dürfen auf diesem Server nur Administratoren starten: Das System kann fremde "
-              "Programme nicht vollständig abschotten (nötig ist Linux ab Kernel 6.12 mit Landlock).")
+              "Programme nicht vollständig abschotten.")
 
 
 def _command(core: "Core", argv: list[str], folder: str, admin: bool, port: int) -> list[str]:

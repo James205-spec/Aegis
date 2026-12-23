@@ -356,7 +356,7 @@ def check_exec(core: "Core", user: dict | None) -> None:
 
 
 NO_SANDBOX = ("Code ausführen dürfen auf diesem Server nur Administratoren: Das System kann fremde Programme nicht "
-              "vollständig abschotten (nötig ist Linux ab Kernel 6.12 mit Landlock).")
+              "vollständig abschotten.")
 
 
 async def run(core: "Core", workspace: str, path: str = "", stdin: str = "", timeout: int = DEFAULT_TIMEOUT,

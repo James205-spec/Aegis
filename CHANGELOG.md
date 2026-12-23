@@ -5,6 +5,15 @@ itself; Mac and PC fetch it from the Pi – or, without a server, from GitHub �
 [Updates](docs/builds.md)). There is no GitHub build.
 The entries up to 0.82.2 are short summaries.
 
+## 0.159.1 – 2026-12-23
+
+### Sandbox: room for macOS and Windows
+
+- `aegis/sandbox.py` picks the part that fits the system. macOS and Windows get a module of their own each; until then
+  nothing changes there: only administrators may run code.
+- The message for everybody else no longer claims that only Linux can isolate programs.
+- New workflow **Sandbox**, only started by hand: runs the sandbox tests on a real macOS or Windows.
+
 ## 0.159.0 – 2026-12-23
 
 ### Security audit

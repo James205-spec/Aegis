@@ -1,0 +1,41 @@
+name: Sandbox
+
+# Does the sandbox hold on a real macOS or Windows? Runs the tests of aegis/sandbox*.py there. Only by hand:
+# Actions → Sandbox → Run workflow. Failed tests don't fail the run (that would send an e-mail); the result is the
+# annotation of the run.
+
+on:
+  workflow_dispatch:
+    inputs:
+      system:
+        description: Runner
+        default: macos-15
+        type: choice
+        options: [macos-14, macos-15, macos-26, windows-2025, windows-2022, ubuntu-24.04]
+
+permissions:
+  contents: read
+
+jobs:
+  sandbox:
+    runs-on: ${{ inputs.system }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: python -m pip install -q -r requirements-dev.txt
+      - name: Sandbox tests
+        shell: bash
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          python -m pytest -q -rs --tb=short tests/test_sandbox*.py > result.txt 2>&1 || true
+          cat result.txt
+          # The log can't be read by everybody: the end of it as an annotation
+          python - <<'PY'
+          text = open("result.txt", encoding="utf-8", errors="replace").read()[-30000:]
+          print("::notice title=Sandbox tests::" + text.replace("%", "%25").replace("\r", "").replace("\n", "%0A"))
+          PY
