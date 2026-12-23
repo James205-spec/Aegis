@@ -10,10 +10,14 @@ This is the mechanism behind Store apps and the tabs of Edge and Chrome. It need
 * processes: other processes can't be opened. A job object limits memory and the number of processes and ends everything
   the program has started together with the launcher (``sandbox_windows_run.py``).
 
-Nothing here is believed, everything is tried out: ``strict()`` starts a program that attacks a file, a port and the
-process of Ægis (and the data folder). Only if all of that fails does the sandbox count as complete.
+Two things stay open, Windows lets every app do them: taking pictures of the screen, and reading most settings of the
+account in the registry, its environment variables among them. (Closing them was tried: without windows neither Python nor
+Node starts, and without the settings PowerShell doesn't.) So ``strict()`` is never true here, and only administrators may
+run programs – but theirs run in the container too.
 
-Language runtimes outside ``C:\\\\Program Files`` (e.g. Python under ``%LOCALAPPDATA%``) are closed to a container too. Their
+Nothing here is believed, it is tried out: ``probe()`` starts a program that attacks files, a port and the process of Ægis.
+
+Language runtimes outside ``C:\\Program Files`` (e.g. Python under ``%LOCALAPPDATA%``) are closed to a container too. Their
 folder gets one lasting entry that lets containers of Ægis read it.
 """
 from __future__ import annotations
@@ -28,10 +32,14 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 from functools import lru_cache
 from pathlib import Path
 
 from . import sandbox_windows_run as launcher
+from .config import Config
+from .sandbox import _inside, tool_folders
 
 log = logging.getLogger("aegis.sandbox")
 
@@ -39,7 +47,8 @@ LAUNCHER = Path(launcher.__file__)
 MEMORY = 3 * 1024 ** 3   # of a program with everything it starts
 PROCESSES = 200
 PROBE_SECONDS = 60
-ENVIRONMENT = "CURRENT_USER\\Environment"
+RETRY_SECONDS = 300
+NO_WINDOW = 0x08000000
 
 # Runs in the container and tries to get out. Prints which of the attacks worked.
 PROBE = """
@@ -74,21 +83,13 @@ print(json.dumps({'files': [p for p in want['read'] if reached(lambda: look(p))]
 """
 
 
-def _inside(path: str, folder: str) -> bool:
-    path, folder = os.path.normcase(path), os.path.normcase(folder).rstrip("\\/")
-    return path == folder or path.startswith(folder + os.sep)
-
-
 def _runtimes(programs: tuple[str, ...], data_dir: str) -> list[str]:
-    """Folders of the language runtimes a program needs – never one that contains the data or a whole home folder."""
-    folders = {os.path.realpath(p) for p in (sys.prefix, sys.base_prefix)}
-    for program in programs:
-        found = shutil.which(program)
-        if found:
-            folder = os.path.dirname(os.path.realpath(found))
-            folders.add(os.path.dirname(folder) if os.path.basename(folder).lower() in ("bin", "cmd", "scripts") else folder)
-    private = [os.path.realpath(p) for p in (data_dir, os.path.expanduser("~"), tempfile.gettempdir()) if p]
-    return sorted(f for f in folders if os.path.dirname(f) != f and not any(_inside(p, f) for p in private))
+    """Folders of the language runtimes a program needs. A program lying loose in a folder brings the whole folder along,
+    but never a home folder or one directly in it (downloads, documents)."""
+    home = os.path.realpath(os.path.expanduser("~"))
+    private = [home, os.path.realpath(data_dir), os.path.realpath(tempfile.gettempdir())]
+    folders = {os.path.dirname(p) if os.path.isfile(p) else p for p in tool_folders(programs, data_dir)}
+    return sorted(f for f in folders if os.path.dirname(f) not in (f, home) and not any(_inside(p, f) for p in private))
 
 
 @lru_cache(maxsize=64)
@@ -104,20 +105,9 @@ def _readable(folder: str) -> bool:
         return False
 
 
-@lru_cache(maxsize=1)
-def _hide_environment() -> None:
-    """Containers may read most settings of the account in the registry. The environment variables there often hold
-    access keys of other programs, so this key is closed to them."""
-    try:
-        launcher.hide_key(ENVIRONMENT)
-    except OSError as exc:
-        log.warning("Programs in the sandbox can read the environment variables of the account: %s", exc)
-
-
 def _command(cmd: list[str], folder: str, data_dir: str, programs: tuple[str, ...], network: bool,
              port: int | None) -> list[str]:
     sweep()
-    _hide_environment()
     for path in _runtimes((cmd[0], *programs), data_dir):
         if not _inside(path, folder):
             _readable(path)
@@ -133,14 +123,9 @@ def sweep() -> None:
             launcher.userenv.DeleteAppContainerProfile(left.name)
 
 
-@lru_cache(maxsize=8)
-def probe(data_dir: str = "") -> dict:
-    """What a program in the container reaches on this computer: ``{"works", "files", "network", "processes"}``."""
-    outside = {"works": False, "files": True, "network": True, "processes": True, "why": ""}
-    if sys.platform != "win32":
-        return outside
-    secret = tempfile.mkdtemp(prefix="aegis-probe-")
-    folder = tempfile.mkdtemp(prefix="aegis-probe-")
+def _attack() -> dict:
+    data_dir = str(Config.from_env().data_dir)
+    secret, folder = tempfile.mkdtemp(prefix="aegis-probe-"), tempfile.mkdtemp(prefix="aegis-probe-")
     try:
         with socket.socket() as server:
             server.bind(("127.0.0.1", 0))
@@ -148,34 +133,49 @@ def probe(data_dir: str = "") -> dict:
             file = os.path.join(secret, "secret.txt")
             Path(file).write_text("secret")
             read, write = [secret, file], [file, os.path.join(secret, "new.txt")]
-            if data_dir and os.path.isdir(data_dir):
-                read += [data_dir, *(e.path for e in list(os.scandir(data_dir))[:200])]
+            if os.path.isdir(data_dir):
+                read += [data_dir, *(entry.path for entry in list(os.scandir(data_dir))[:200])]
                 write.append(os.path.join(data_dir, f"probe-{secrets.token_hex(8)}"))
-            attack = json.dumps({"read": read, "write": write, "port": server.getsockname()[1], "pid": os.getpid()})
+            attack = {"read": read, "write": write, "port": server.getsockname()[1], "pid": os.getpid()}
             Path(folder, "probe.py").write_text(PROBE, encoding="utf-8")
-            Path(folder, "attack.json").write_text(attack, encoding="utf-8")
+            Path(folder, "attack.json").write_text(json.dumps(attack), encoding="utf-8")
             cmd = _command([sys.executable, "-I", "probe.py"], folder, data_dir, (), False, None)
             done = subprocess.run(cmd, cwd=folder, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                                  timeout=PROBE_SECONDS, stdin=subprocess.DEVNULL, creationflags=0x08000000)
-        found = json.loads(done.stdout) if done.returncode == 0 else None
-        if not isinstance(found, dict):
+                                  timeout=PROBE_SECONDS, stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
+        if done.returncode:
             raise ValueError(f"exit code {done.returncode}: {(done.stderr or done.stdout).strip()[-500:]}")
-        result = {"works": True, "files": bool(found["files"]), "network": bool(found["network"]),
-                  "processes": bool(found["processes"]), "why": ", ".join(map(str, found["files"]))[:500]}
-    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
-        result = {**outside, "why": str(exc)}
+        return {"works": True, "why": "", **json.loads(done.stdout)}
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        return {"works": False, "why": str(exc)}
     finally:
         shutil.rmtree(secret, ignore_errors=True)
         shutil.rmtree(folder, ignore_errors=True)
-    if not result["works"] or result["files"] or result["network"] or result["processes"]:
-        log.warning("The sandbox for programs is not complete on this computer: %s", result)
-    return result
 
 
-def strict(data_dir: str = "") -> bool:
-    """Are files, network and other processes all out of reach?"""
-    found = probe(str(data_dir or ""))
-    return found["works"] and not (found["files"] or found["network"] or found["processes"])
+_probed: tuple[float, dict] | None = None
+_probing = threading.Lock()
+
+
+def probe() -> dict:
+    """What a program in the container reaches on this computer: ``{"works", "why", "files", "network", "processes"}``.
+    A success counts until Ægis ends, a failure is tried again after a while."""
+    global _probed
+    if sys.platform != "win32":
+        return {"works": False, "why": "not Windows"}
+    with _probing:
+        if not _probed or (not _probed[1]["works"] and time.monotonic() - _probed[0] > RETRY_SECONDS):
+            found = _attack()
+            _probed = time.monotonic(), found
+            if not found["works"]:
+                log.warning("Programs run without a sandbox on this computer: %s", found["why"])
+            elif found["files"] or found["network"] or found["processes"]:
+                log.warning("The sandbox for programs has holes on this computer: %s", found)
+        return _probed[1]
+
+
+def strict() -> bool:
+    """Is everything out of reach? Never on Windows: the screen and the settings of the account stay readable."""
+    return False
 
 
 def offline() -> bool:

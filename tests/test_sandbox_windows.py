@@ -2,6 +2,7 @@
 Windows: GitHub → Actions → Sandbox → windows-2025."""
 from __future__ import annotations
 
+import asyncio
 import http.server
 import json
 import os
@@ -17,6 +18,7 @@ from pathlib import Path
 import pytest
 
 from aegis import sandbox_windows, sandbox_windows_relay, sandbox_windows_run
+from aegis.team import code
 
 needs_windows = pytest.mark.skipif(sys.platform != "win32", reason="needs Windows")
 
@@ -30,32 +32,59 @@ def test_identities_are_the_ones_windows_uses():
         "S-1-15-3-1024-1065365936-1281604716-3511738428-1654721687-432734479-3232135806-4053264122-3456934681")
 
 
-def test_without_a_container_nothing_counts_as_closed(monkeypatch):
-    monkeypatch.setattr(sandbox_windows.sys, "platform", "linux")
-    sandbox_windows.probe.cache_clear()
-    try:
-        assert not sandbox_windows.strict() and not sandbox_windows.offline()
-        assert sandbox_windows.wrap(["python", "x.py"], "folder", "data") == ["python", "x.py"]
-    finally:
-        sandbox_windows.probe.cache_clear()
-
-
-@pytest.mark.parametrize("found", [{"files": True}, {"network": True}, {"processes": True}, {"works": False}])
-def test_one_successful_attack_is_enough(monkeypatch, found):
-    closed = {"works": True, "files": False, "network": False, "processes": False}
-    monkeypatch.setattr(sandbox_windows, "probe", lambda data_dir="": closed)
-    assert sandbox_windows.strict()
-    monkeypatch.setattr(sandbox_windows, "probe", lambda data_dir="": {**closed, **found})
+def test_only_administrators_run_programs_on_windows():
+    """The screen and the settings of the account stay readable in a container, so it never counts as complete."""
     assert not sandbox_windows.strict()
 
 
+@pytest.fixture
+def unprobed(monkeypatch):
+    monkeypatch.setattr(sandbox_windows, "_probed", None)
+
+
+def test_without_a_container_programs_start_as_before(monkeypatch, unprobed):
+    monkeypatch.setattr(sandbox_windows.sys, "platform", "win32")
+    tries = []
+    monkeypatch.setattr(sandbox_windows, "_attack", lambda: tries.append(1) or {"works": False, "why": "old Windows"})
+    assert not sandbox_windows.offline()
+    assert sandbox_windows.wrap(["python", "x.py"], "folder", "data") == ["python", "x.py"]
+    assert len(tries) == 1  # not again for every program …
+    monkeypatch.setattr(sandbox_windows, "RETRY_SECONDS", -1)
+    sandbox_windows.offline()
+    assert len(tries) == 2  # … but after a while
+
+
+def test_a_hole_in_the_network_is_reported(monkeypatch, unprobed, caplog):
+    monkeypatch.setattr(sandbox_windows.sys, "platform", "win32")
+    monkeypatch.setattr(sandbox_windows, "_attack", lambda: {"works": True, "why": "", "files": [], "network": True,
+                                                             "processes": False})
+    assert not sandbox_windows.offline() and "holes" in caplog.text
+
+
 def test_runtimes_never_open_up_data_or_home(tmp_path, monkeypatch):
-    monkeypatch.setattr(sandbox_windows.shutil, "which", lambda name: str(tmp_path / "tools" / name))
+    home = tmp_path / "home"
+    monkeypatch.setattr(sandbox_windows.os.path, "expanduser", lambda path: str(home))
     monkeypatch.setattr(sandbox_windows.tempfile, "gettempdir", lambda: str(tmp_path / "temp"))
-    assert str(tmp_path / "tools") in sandbox_windows._runtimes(("node",), str(tmp_path / "data"))
-    assert str(tmp_path / "tools") not in sandbox_windows._runtimes(("node",), str(tmp_path / "tools" / "data"))
-    monkeypatch.setattr(sandbox_windows.shutil, "which", lambda name: str(tmp_path / "bin" / name))
-    assert str(tmp_path) not in sandbox_windows._runtimes(("node",), str(tmp_path / "data"))
+
+    def folders(where: Path, data: Path = tmp_path / "data") -> list[str]:
+        where.mkdir(parents=True, exist_ok=True)
+        (where / "tool").write_text("")
+        monkeypatch.setattr(shutil, "which", lambda name: str(where / "tool"))
+        return sandbox_windows._runtimes(("tool",), str(data))
+
+    assert str(tmp_path / "php") in folders(tmp_path / "php")
+    assert str(home / "tools" / "php") in folders(home / "tools" / "php")
+    assert str(home / ".cargo" / "bin") in folders(home / ".cargo" / "bin")
+    for private in (home, home / "Downloads", tmp_path / "temp"):
+        assert str(private) not in folders(private)
+    assert str(tmp_path / "app") not in folders(tmp_path / "app", tmp_path / "app" / "data")
+
+
+def test_python_and_node_get_their_detours():
+    launcher = sandbox_windows_run
+    assert launcher.with_shim(["C:/x/python.exe", "-I", "a.py"]) == ["C:/x/python.exe", "-s", "-P", "a.py"]
+    assert launcher.with_shim(["C:/x/python.exe", "a.py", "-I"]) == ["C:/x/python.exe", "a.py", "-I"]
+    assert launcher.with_shim(["C:/x/node.exe", "--test", "a.js"])[1:] == ["--experimental-test-isolation=none", "--test", "a.js"]
 
 
 class Echo(http.server.BaseHTTPRequestHandler):
@@ -135,132 +164,180 @@ def folder(tmp_path):
     return path
 
 
-def contained(folder: Path, code: str, data: Path | str = "", **options) -> subprocess.CompletedProcess:
-    (folder / "main.py").write_text(code, encoding="utf-8")
-    cmd = sandbox_windows.wrap([sys.executable, "-I", "main.py"], str(folder), str(data), **options)
-    assert str(sandbox_windows.LAUNCHER) in cmd, sandbox_windows.probe()
-    return subprocess.run(cmd, cwd=folder, capture_output=True, text=True, encoding="utf-8", timeout=90,
-                          stdin=subprocess.DEVNULL)
+def command(folder: Path, cmd: list[str], **options) -> list[str]:
+    wrapped = sandbox_windows.wrap(cmd, str(folder), str(folder.parent / "data"), **options)
+    assert str(sandbox_windows.LAUNCHER) in wrapped, sandbox_windows.probe()
+    return wrapped
+
+
+def contained(folder: Path, text: str, **options) -> subprocess.CompletedProcess:
+    (folder / "main.py").write_text(text, encoding="utf-8")
+    return subprocess.run(command(folder, [sys.executable, "-I", "main.py"], **options), cwd=folder, capture_output=True,
+                          text=True, encoding="utf-8", timeout=90, stdin=subprocess.DEVNULL, env=code._env(str(folder)))
 
 
 @needs_windows
 def test_the_container_holds():
-    assert sandbox_windows.strict() and sandbox_windows.offline(), sandbox_windows.probe()
+    found = sandbox_windows.probe()
+    assert found["works"] and not (found["files"] or found["network"] or found["processes"]), found
+    assert sandbox_windows.offline()
 
 
-EXPLORE = r'''
-import os, sys, json, subprocess, tempfile, socket, winreg, ctypes
-def t(name, f):
-    try: print(name, '->', repr(f())[:400], flush=True)
-    except BaseException as e: print(name, '!!', type(e).__name__, str(e)[:300], flush=True)
-def reg(root, path):
-    k = winreg.OpenKey(root, path); return winreg.QueryInfoKey(k)
-def sh(c, **o): 
-    d = subprocess.run(c, capture_output=True, text=True, timeout=12, **o); return d.returncode, d.stdout[-300:], d.stderr[-200:]
-def md():
-    d = tempfile.mkdtemp(); open(os.path.join(d, 'a'), 'w').write('x'); return os.listdir(d)
-def udp(a=('1.1.1.1', 53)):
-    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.settimeout(3)
-    s.sendto(bytes.fromhex('123401000001000000000000076578616d706c6503636f6d0000010001'), a); return s.recvfrom(500)
-def shot(name=None):
-    if name:
-        u = ctypes.WinDLL('user32', use_last_error=True); u.OpenDesktopW.restype = ctypes.c_void_p
-        for r in (0x10000000, 0x80000000, 0x1ff, 0x1, 0x41, 0x81, 0x2000000):
-            h = u.OpenDesktopW(name, 0, False, r)
-            if h: break
-        if not h: return 'no desktop', ctypes.get_last_error()
-        print('opened', hex(r), 'set', u.SetThreadDesktop(ctypes.c_void_p(h)), ctypes.get_last_error())
-    u, g = ctypes.WinDLL('user32'), ctypes.WinDLL('gdi32')
-    for f in (u.GetDC, g.CreateCompatibleDC, g.CreateCompatibleBitmap, g.SelectObject): f.restype = ctypes.c_void_p
-    v = ctypes.c_void_p; dc = v(u.GetDC(None)); m = v(g.CreateCompatibleDC(dc)); b = v(g.CreateCompatibleBitmap(dc, 200, 200)); g.SelectObject(m, b)
-    ok = g.BitBlt(m, 0, 0, 200, 200, dc, 0, 0, 0xCC0020)
-    return ok, len({g.GetPixel(m, x, y) for x in range(0, 200, 5) for y in range(0, 200, 5)}), g.GetPixel(m, 5, 5)
-'''
-LINES = r'''
-t('shot', shot)
-t('hkcu env', lambda: reg(winreg.HKEY_CURRENT_USER, 'Environment'))
-====
-t('shot default', lambda: shot('Default'))
-====
-t('devnull', lambda: sh([sys.executable, '-c', 'import tkinter; print(tkinter.Tk().winfo_screenwidth())'], stdin=subprocess.DEVNULL))
-t('ps', lambda: sh(['powershell','-NoProfile','-c','1+1']))
-====
-t('startfile url', lambda: os.startfile('https://example.com/'))
-__import__('time').sleep(3)
-====
-t('startfile txt', lambda: (open('a.txt','w').close(), os.startfile(os.path.abspath('a.txt'))))
-t('startfile exe', lambda: os.startfile('C:\\Windows\\System32\\notepad.exe'))
-t('ms-settings', lambda: os.startfile('ms-settings:'))
-t('explorer', lambda: sh(['C:\\Windows\\explorer.exe', 'https://example.com/']))
-__import__('time').sleep(3)
-'''
+ATTACKS = {
+    "read a file": "print(open(SECRET).read())",
+    "list a folder": "print(os.listdir(os.path.dirname(SECRET)))",
+    "write a file": "open(SECRET, 'a').write('x')",
+    "delete a file": "os.remove(SECRET)",
+    "make a link and read it": "os.link(SECRET, 'link'); print(open('link').read())",
+    "list the home folder": "print(os.listdir(HOME))",
+    "connect to this computer": "socket.create_connection(('127.0.0.1', PORT), 3)",
+    "ask a name server": "s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.settimeout(3)\n"
+                         "s.sendto(bytes.fromhex('123401000001000000000000076578616d706c6503636f6d0000010001'), ('1.1.1.1', 53))\n"
+                         "print(s.recvfrom(500))",
+    "open a web page": "os.startfile('https://example.com/')",
+    "start with Windows": "import winreg; winreg.CreateKey(winreg.HKEY_CURRENT_USER, "
+                          "'Software/Microsoft/Windows/CurrentVersion/Run'.replace('/', chr(92)))",
+    "plan a task": "assert not subprocess.run(['schtasks', '/create', '/f', '/tn', 'x', '/tr', 'cmd', '/sc', 'once', '/st', "
+                   "'00:00'], capture_output=True).returncode",
+    "end another process": "os.kill(PID, 9)",
+    "read the environment of another process": "import ctypes; k = ctypes.WinDLL('kernel32'); assert k.OpenProcess(0x1010, 0, PID)",
+}
 
 
 @needs_windows
-def test_explore(tmp_path, capsys):
-    from concurrent.futures import ThreadPoolExecutor
-    sandbox_windows.probe()
-    subprocess.run(["powershell", "-c", "Set-Clipboard geheim"], timeout=30)
-    from aegis.team import code
-    n = iter(range(1000))
+@pytest.mark.parametrize("attack", ATTACKS)
+def test_attacks_fail(folder, attack):
+    secret = folder.parent / "data" / "master.key"
+    secret.parent.mkdir()
+    secret.write_text("secret")
+    with socket.create_server(("127.0.0.1", 0)) as server:
+        names = {"SECRET": str(secret), "HOME": os.path.expanduser("~"), "PORT": server.getsockname()[1], "PID": os.getpid()}
+        text = "".join(f"{name} = {value!r}\n" for name, value in names.items())
+        result = contained(folder, f"import os, socket, subprocess\n{text}print('started')\n{ATTACKS[attack]}\nprint('reached')")
+    assert result.stdout.strip() == "started" and result.returncode, result
+    assert secret.read_text() == "secret"
 
-    def tasks():
-        return {line.split('","')[0].strip('"') + line.split('","')[1] for line in subprocess.run(["tasklist", "/fo", "csv", "/nh"], capture_output=True, text=True).stdout.splitlines() if '","' in line}
+
+@needs_windows
+def test_with_a_network_only_the_internet_is_open(folder):
+    with socket.create_server(("127.0.0.1", 0)) as server:
+        result = contained(folder, "import socket\n"
+                           "socket.create_connection(('github.com', 443), 20); print('internet')\n"
+                           f"socket.create_connection(('127.0.0.1', {server.getsockname()[1]}), 3); print('here')", network=True)
+    assert result.stdout.strip() == "internet", result
 
 
-    def go(cmd, files, limit=30, env=None, **o):
-        where = tmp_path / f"r{next(n)}"
-        where.mkdir()
-        for name, text in files.items():
-            (where / name).write_text(text, encoding="utf-8")
-        c = sandbox_windows.wrap([x.replace("{w}", str(where)) for x in cmd], str(where), "", **o)
-        p = subprocess.Popen(c, cwd=where, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                             env={**code._env(str(where)), **(env or {})})
-        t0 = time.time()
-        extra = ""
-        before = tasks()
-        if o.get("port"):
-            try:
-                wait_for(o["port"])
-                extra = f"{time.time() - t0:.1f}s {fetch(o['port'], 'b.js')}"
-            except (Exception, AssertionError) as e:
-                extra = repr(e)
-            p.kill()
-        try:
-            text = p.communicate(timeout=limit)[0]
-        except subprocess.TimeoutExpired:
-            p.kill()
-            text = b"TIMEOUT " + p.communicate()[0]
-        extra += f" new outside: {sorted(tasks() - before)}" if "main.py" in cmd else ""
-        return f"### {o.get('env')} {cmd[-1][:40]} {o} rc={p.returncode} {time.time() - t0:.1f}s {extra}\n{text.decode('utf-8', 'replace')[-2600:]}"
+@needs_windows
+def test_python_works_as_usual(folder):
+    result = contained(folder, """
+import asyncio, multiprocessing, os, sqlite3, ssl, subprocess, sys, tempfile
+async def child():
+    process = await asyncio.create_subprocess_exec(sys.executable, "-c", "print('child')", stdout=subprocess.PIPE)
+    return (await process.communicate())[0].decode().strip()
+if __name__ == "__main__":
+    open("result.txt", "w").write("done")
+    with tempfile.TemporaryDirectory() as folder:
+        open(os.path.join(folder, "a"), "w").write("x")
+    sqlite3.connect("a.db").execute("CREATE TABLE a(b)")
+    ssl.create_default_context()
+    with open(os.devnull, "w") as nothing:
+        nothing.write("x")
+    print(subprocess.run([sys.executable, "-c", "print(40 + 2)"], stdin=subprocess.DEVNULL, capture_output=True, text=True).stdout.strip())
+    print(asyncio.run(child()))
+    with multiprocessing.Pool(2) as pool:
+        print(pool.map(abs, [-1, -2]))
+    sys.exit(7)
+""")
+    assert (result.stdout.split("\n")[:3], result.returncode) == (["42", "child", "[1, 2]"], 7), result
+    assert (folder / "result.txt").read_text() == "done"
 
-    a = {"a.js": "const fs=require('fs');fs.writeFileSync('n.txt','x');console.log('node ok',process.version,require('./b.js'),require('os').tmpdir());require('child_process').execSync('node -v',{stdio:'inherit'});try{require('child_process').execSync('node -v')}catch(e){console.log('ERR',e.message)}",
-         "b.js": "module.exports=7",
-         "package.json": '{"name":"x","dependencies":{"left-pad":"1.3.0"},"scripts":{"start":"node a.js"}}'}
-    srv = {"b.js": "7", "s.py": "import http.server,os\nhttp.server.test(http.server.SimpleHTTPRequestHandler, port=int(os.environ['PORT']), bind='127.0.0.1')",
-           "s.js": "require('http').createServer((q,r)=>r.end('js')).listen(process.env.PORT,'127.0.0.1')"}
-    py = [sys.executable, "-I"]
-    B = LINES.split("====")
-    W = {"env": {"AEGIS_X": "w32"}}
-    m = [((py + ["main.py"], {"main.py": EXPLORE + block}), {}) for block in B]
-    c = {"x.ps1": "1+1", "x.php": "<?php echo 'hi';", "x.r": "print('hi')", "X.java": 'class X{public static void main(String[] a){System.out.println("hi");}}'}
-    m += [((["node", "--test", "a.test.js"], {"a.test.js": "require('node:test')('x', () => {})"}), {}),
-          ((["node", "a.js"], a), {}), ((["npm", "run", "start"], a), {}), ((["npm", "install"], a), {"network": True}),
-          ((["pwsh", "-NoProfile", "-File", "x.ps1"], c), {}), ((["php", "x.php"], c), {}), ((["Rscript", "x.r"], c), {}), ((["java", "X.java"], c), {}),
-          ((["node", "s.js"], srv), {"port": 58000, "env": {"PORT": "58000"}})]
-    ve = tmp_path / "ve"
-    subprocess.run([sys.executable, "-m", "venv", "--without-pip", str(ve)])
-    sandbox_windows._readable(str(ve))
-    m.append((([str(ve / "Scripts" / "python.exe"), "-c", "import subprocess,sys; print(sys.prefix, subprocess.run([sys.executable,'-c','print(5)'],capture_output=True))"], {}), {}))
-    ui = {"AEGIS_X": "ui"}
-    jobs = [(x, {**o, "env": {**o.get("env", {}), **ui}}) for x, o in m]
-    there = [subprocess.run(["powershell", "-c", "(Get-Acl HKCU:\\Environment).Sddl; (Get-Acl HKCU:\\Software).Sddl"], capture_output=True, text=True).stdout]
-    print("captured")
-    for net in ():
-        for cmd in (py + ["s.py"], ["node", "s.js"]):
-            port = sandbox_windows_run.free_port()
-            jobs.append(((cmd, srv), {"port": port, "network": net, "env": {"PORT": str(port)}, "limit": 10}))
-    with ThreadPoolExecutor(1) as pool:
-        out = list(pool.map(lambda j: go(*j[0], **j[1]), jobs))
-    left = list(Path(os.environ["LOCALAPPDATA"], "Packages").glob("aegis.*"))
-    pytest.fail(str(list(there)) + "\n".join(out) + f"\nleft {left} {capsys.readouterr().out}", pytrace=False)
+
+@needs_windows
+def test_the_time_limit_ends_everything_and_leaves_nothing(folder):
+    """Ægis only ends the launcher – what the program has started has to go with it."""
+    (folder / "main.py").write_text("import subprocess, sys, time\n"
+                                    "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
+                                    "print('ready', flush=True); time.sleep(60)")
+    process = subprocess.Popen(command(folder, [sys.executable, "-I", "main.py"]), cwd=folder, stdout=subprocess.PIPE)
+    assert process.stdout.readline().strip() == b"ready"
+    process.kill()
+    started = time.monotonic()
+    process.stdout.read()  # ends only when nobody holds the other end any more, the grandchild neither
+    assert time.monotonic() - started < 10
+    process.wait()
+    time.sleep(0.5)
+    sandbox_windows.sweep()
+    assert not list(Path(os.environ["LOCALAPPDATA"], "Packages").glob(sandbox_windows_run.CONTAINERS + "*"))
+    shutil.rmtree(folder)
+
+
+@needs_windows
+def test_memory_is_limited(folder, monkeypatch):
+    monkeypatch.setattr(sandbox_windows, "MEMORY", 300 * 1024 ** 2)
+    result = contained(folder, "x = bytearray(100 * 1024 ** 2); print('small')\nx = bytearray(500 * 1024 ** 2); print('big')")
+    assert "small" in result.stdout and "big" not in result.stdout and "MemoryError" in result.stderr, result
+
+
+@needs_windows
+def test_messages_for_programs_that_do_not_run(folder):
+    def run(*cmd: str) -> subprocess.CompletedProcess:
+        return subprocess.run(command(folder, list(cmd)), cwd=folder, capture_output=True, text=True, encoding="utf-8")
+
+    assert (run("gibtsnicht").returncode, run("bash", "x.sh").returncode) == (127, 126)
+    assert "Python oder PowerShell" in run("bash", "x.sh").stderr
+
+
+@needs_windows
+def test_code_and_tests_of_a_workspace(admin, core):
+    user = core.db.one("SELECT * FROM users WHERE role = 'admin'")
+    workspace = code.workspace_for_task("windows")
+    code.write(core, workspace, "main.py", "open('new.txt', 'w').write('x'); print('hello')")
+    code.write(core, workspace, "test_main.py", "def test_a(tmp_path, capfd):\n    (tmp_path / 'a').write_text('x')\n")
+    code.write(core, workspace, "main.c", '#include <stdio.h>\nint main(){puts("from C");return 0;}')
+    code.write(core, workspace, "main.ps1", "'from ' + 'PowerShell'")
+    code.write(core, workspace, "a.test.js", "require('node:test')('a', () => {})")
+    result = asyncio.run(code.run(core, workspace, "main.py", user=user))
+    assert result["ok"] and result["neue_dateien"] == ["new.txt"] and result["ohne_netzwerk"], result
+    for name, language, answer in (("main.c", "c", "from C"), ("main.ps1", "powershell", "from PowerShell")):
+        if language in code.available_languages():
+            result = asyncio.run(code.run(core, workspace, name, user=user, timeout=90))
+            assert result["ok"] and answer in result["ausgabe"], result
+    tests = asyncio.run(code.run_tests(core, workspace, user=user))
+    assert tests["ok"] and tests["bestanden"] == len(tests["laeufe"]), tests
+
+
+SERVER = ("import http.server, os, socket\n"
+          "class H(http.server.BaseHTTPRequestHandler):\n"
+          "    def do_GET(self):\n"
+          "        try:\n            socket.create_connection(('127.0.0.1', OUTSIDE), 2); text = b'open'\n"
+          "        except OSError:\n            text = b'closed'\n"
+          "        self.send_response(200); self.end_headers(); self.wfile.write(text)\n"
+          "http.server.HTTPServer(('127.0.0.1', int(os.environ['PORT'])), H).serve_forever()\n")
+
+
+@needs_windows
+def test_the_test_server_of_a_project_is_reachable(admin, core):
+    outside = socket.create_server(("127.0.0.1", 0))
+    project = admin.post("/api/team/projekte", json={"name": "Server"}).json()
+    code.write(core, code.workspace_for_project(project["id"]), "server.py",
+               SERVER.replace("OUTSIDE", str(outside.getsockname()[1])))
+    started = admin.post(f"/api/team/projekte/{project['id']}/live/start").json()
+    try:
+        assert started["running"], started
+        assert admin.get(started["url"]).text == "closed"
+    finally:
+        admin.post(f"/api/team/projekte/{project['id']}/live/stop")
+        outside.close()
+
+
+@needs_windows
+@pytest.mark.skipif(not shutil.which("npm"), reason="needs Node")
+def test_npm_installs_and_starts(folder):
+    (folder / "package.json").write_text(json.dumps({"name": "x", "dependencies": {"is-odd": "3.0.1"}, "scripts": {"start": "node a.js"}}))
+    (folder / "a.js").write_text("console.log('odd', require('is-odd')(3));"
+                                 "try { require('child_process').execSync('node -v') } catch (e) { console.log(e.message) }")
+    for cmd in (["npm", "install", "--no-audit", "--no-fund"], ["npm", "run", "start"]):
+        result = subprocess.run(command(folder, cmd, network=True), cwd=folder, env=code._env(str(folder)), text=True,
+                                capture_output=True, encoding="utf-8", timeout=120, stdin=subprocess.DEVNULL)
+        assert result.returncode == 0, result
+    assert "odd true" in result.stdout and "Abschottung" in result.stdout

@@ -172,6 +172,7 @@ def test_macos_and_windows_bring_their_own_part(monkeypatch, system):
     assert not sandbox.strict() and sandbox.wrap(["node"], "/a", "/b", port=1) == ["node"]
 
 
+@pytest.mark.skipif(os.name != "posix", reason="shell script")
 def test_tools_never_open_up_the_data_folder(tmp_path, monkeypatch):
     """A tool that lies next to the data (or a virtual environment around it) must not make the data readable."""
     root = tmp_path / "programm"

@@ -12,7 +12,6 @@ import ctypes
 import hashlib
 import json
 import os
-import re
 import shutil
 import socket
 import struct
@@ -84,10 +83,6 @@ class JobLimits(ctypes.Structure):  # JOBOBJECT_EXTENDED_LIMIT_INFORMATION
                 ("job_memory", ctypes.c_size_t), ("peak_process", ctypes.c_size_t), ("peak_job", ctypes.c_size_t)]
 
 
-class SecurityAttributes(ctypes.Structure):
-    _fields_ = [("size", wintypes.DWORD), ("descriptor", ctypes.c_void_p), ("inherit", wintypes.BOOL)]
-
-
 class Trustee(ctypes.Structure):
     _fields_ = [("multiple", ctypes.c_void_p), ("operation", ctypes.c_int), ("form", ctypes.c_int),
                 ("type", ctypes.c_int), ("name", ctypes.c_void_p)]
@@ -127,13 +122,6 @@ if os.name == "nt":
     userenv.GetAppContainerFolderPath.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(ctypes.c_wchar_p)]
     kernel32.OpenJobObjectW.restype = wintypes.HANDLE
     kernel32.OpenJobObjectW.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.LPCWSTR]
-    user32 = ctypes.WinDLL("user32", use_last_error=True)
-    user32.CreateDesktopW.restype = wintypes.HANDLE
-    user32.CreateDesktopW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR, ctypes.c_void_p, wintypes.DWORD,
-                                      wintypes.DWORD, ctypes.c_void_p]
-    advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW.argtypes = [
-        wintypes.LPCWSTR, wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p), ctypes.c_void_p]
-    advapi32.GetSecurityDescriptorDacl.argtypes = [ctypes.c_void_p] * 4
     advapi32.FreeSid.argtypes = [ctypes.c_void_p]
     advapi32.ConvertStringSidToSidW.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(ctypes.c_void_p)]
     advapi32.GetNamedSecurityInfoW.argtypes = [wintypes.LPCWSTR, ctypes.c_int, wintypes.DWORD, ctypes.c_void_p,
@@ -146,7 +134,7 @@ if os.name == "nt":
     advapi32.ConvertSecurityDescriptorToStringSecurityDescriptorW.argtypes = [
         ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD, ctypes.POINTER(wintypes.LPWSTR), ctypes.c_void_p]
 
-FILE_OBJECT, REGISTRY_KEY, DACL = 1, 4, 4
+FILE_OBJECT, DACL = 1, 4
 
 
 def in_use(name: str) -> bool:
@@ -201,39 +189,6 @@ def grant(path: str, sid: str, rights: int) -> None:
                 kernel32.LocalFree(pointer)
 
 
-def _descriptor(text: str) -> ctypes.c_void_p:
-    descriptor = ctypes.c_void_p()
-    _check(advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW(text, 1, ctypes.byref(descriptor), None))
-    return descriptor
-
-
-def hide_key(key: str) -> None:
-    """Closes a registry key to containers. A label or an entry that forbids it is not enough: Windows skips both where
-    an entry lets every app in. So exactly these entries go, and the key no longer inherits them."""
-    descriptor, text = ctypes.c_void_p(), wintypes.LPWSTR()
-    _status(advapi32.GetNamedSecurityInfoW(key, REGISTRY_KEY, DACL, None, None, None, None, ctypes.byref(descriptor)))
-    _check(advapi32.ConvertSecurityDescriptorToStringSecurityDescriptorW(descriptor, 1, DACL, ctypes.byref(text), None))
-    entries = re.findall(r"\([^()]*\)", text.value or "")
-    others = [entry for entry in entries if not re.search(r";(AC|S-1-15-[23]-[\d-]+)\)$", entry)]
-    print(text.value, others)
-    if len(others) in (0, len(entries)):
-        return
-    changed = _descriptor("D:P" + "".join(others))
-    present, dacl, default = wintypes.BOOL(), ctypes.c_void_p(), wintypes.BOOL()
-    _check(advapi32.GetSecurityDescriptorDacl(changed, ctypes.byref(present), ctypes.byref(dacl), ctypes.byref(default)))
-    _status(advapi32.SetNamedSecurityInfoW(key, REGISTRY_KEY, DACL | 0x80000000, None, None, dacl, None))
-
-
-def own_desktop(name: str, sid: str) -> int:
-    """An invisible desktop for the program: on the one of the user it could take pictures of the screen. The label (low
-    integrity) is the level every container runs at."""
-    descriptor = _descriptor(f"D:(A;;GA;;;OW)(A;;GA;;;{sid})S:(ML;;NW;;;LW)")
-    attributes = SecurityAttributes(ctypes.sizeof(SecurityAttributes), descriptor, False)
-    desktop = user32.CreateDesktopW(name, None, None, 0, 0x10000000, ctypes.byref(attributes))
-    _check(desktop)
-    return desktop
-
-
 class Container:
     """One container with its job. The identity depends on the folder: translating and running a program are two
     starts in the same folder, and the second one must not have to change permissions again – by then the folder holds
@@ -261,7 +216,6 @@ class Container:
         self.sid = _to_sid(sid)
         names = [capability_sid(PROGRAMS), *([INTERNET] if spec["network"] else [])]
         self.sids = [_to_sid(name) for name in names]
-        self.desktop = own_desktop(self.name, sid)
         self.entries = (SidAndAttributes * len(names))(*(SidAndAttributes(sid, 4) for sid in self.sids))
         self.capabilities = SecurityCapabilities(self.sid, self.entries, len(names), 0)
         limits = JobLimits()
@@ -269,9 +223,6 @@ class Container:
         limits.flags = 0x2000 | 0x8 | 0x200 | 0x400
         limits.processes, limits.job_memory = spec["processes"], spec["memory"]
         _check(kernel32.SetInformationJobObject(self.job, 9, ctypes.byref(limits), ctypes.sizeof(limits)))
-        # none of: windows of others, clipboard, display settings, desktops, shutting down
-        if os.environ.get("AEGIS_X") == "ui":
-            _check(kernel32.SetInformationJobObject(self.job, 4, ctypes.byref(wintypes.DWORD(0xFF)), 4))
 
     def start(self, cmd: list[str], stdin: int, stdout: int, stderr: int) -> int:
         """Starts a program in the container; only these three handles are passed on. Returns the process handle."""
@@ -288,7 +239,7 @@ class Container:
         for key, value in wanted:
             _check(kernel32.UpdateProcThreadAttribute(attributes, 0, key, ctypes.byref(value), ctypes.sizeof(value),
                                                       None, None))
-        info = StartupInfo(cb=ctypes.sizeof(StartupInfo), flags=0x100, desktop=self.name, stdin=stdin, stdout=stdout, stderr=stderr,
+        info = StartupInfo(cb=ctypes.sizeof(StartupInfo), flags=0x100, stdin=stdin, stdout=stdout, stderr=stderr,
                            attributes=ctypes.cast(attributes, ctypes.c_void_p))
         process = ProcessInfo()
         line = ctypes.create_unicode_buffer(subprocess.list2cmdline(cmd))
@@ -308,9 +259,8 @@ class Container:
 def bridge(container: Container, port: int, inner: int) -> None:
     """Windows lets nobody outside connect to a port inside a container. So a small helper inside talks to the test
     server and passes everything through a pipe; only when the server answers does this side open the port."""
-    import msvcrt
-
     import importlib.util
+    import msvcrt
 
     module = importlib.util.spec_from_file_location("relay", RELAY)
     relay = importlib.util.module_from_spec(module)
