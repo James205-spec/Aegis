@@ -57,7 +57,7 @@ jobs:
           Copy-Item -Recurse $PWD $work
           icacls $work /grant 'ordinary:(OI)(CI)M' /q | Out-Null
           $python = (Get-Command python).Source
-          Start-Process $python -Credential (New-Object pscredential 'ordinary', $password) -LoadUserProfile -Wait -WorkingDirectory $work `
+          Start-Process $python -Credential (New-Object pscredential 'ordinary', $password) -LoadUserProfile -UseNewEnvironment -Wait -WorkingDirectory $work `
             -ArgumentList '-X utf8 -m pytest -q -rs --tb=short -p no:cacheprovider tests/test_sandbox_windows.py' `
             -RedirectStandardOutput "$work\out.txt" -RedirectStandardError "$work\err.txt"
           "== without administrator rights", (Get-Content "$work\out.txt", "$work\err.txt") | Add-Content -Encoding utf8 result.txt

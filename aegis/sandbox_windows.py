@@ -118,9 +118,12 @@ def _command(cmd: list[str], folder: str, data_dir: str, programs: tuple[str, ..
 def sweep() -> None:
     """Removes what containers whose launcher was killed (time limit, stopped test server) have left behind: their
     registration and their temporary files."""
-    for left in Path(os.environ.get("LOCALAPPDATA") or "-", "Packages").glob(launcher.CONTAINERS + "*"):
-        if not launcher.in_use(left.name):
-            launcher.userenv.DeleteAppContainerProfile(left.name)
+    try:
+        for left in Path(os.environ.get("LOCALAPPDATA") or "-", "Packages").glob(launcher.CONTAINERS + "*"):
+            if not launcher.in_use(left.name):
+                launcher.userenv.DeleteAppContainerProfile(left.name)
+    except OSError as exc:
+        log.info("Old containers stay: %s", exc)
 
 
 def _attack() -> dict:

@@ -19,6 +19,7 @@ import pytest
 
 from aegis import sandbox_windows, sandbox_windows_relay, sandbox_windows_run
 from aegis.team import code
+from aegis.team.service import team
 
 needs_windows = pytest.mark.skipif(sys.platform != "win32", reason="needs Windows")
 
@@ -317,6 +318,7 @@ SERVER = ("import http.server, os, socket\n"
 
 @needs_windows
 def test_the_test_server_of_a_project_is_reachable(admin, core):
+    team(core).seed()
     outside = socket.create_server(("127.0.0.1", 0))
     project = admin.post("/api/team/projekte", json={"name": "Server"}).json()
     code.write(core, code.workspace_for_project(project["id"]), "server.py",
