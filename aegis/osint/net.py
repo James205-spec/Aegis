@@ -3,9 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
-import ipaddress
 import json
-import socket
 import time
 from dataclasses import dataclass, field
 from typing import Any
@@ -13,6 +11,7 @@ from urllib.parse import urlencode, urljoin, urlparse
 
 import httpx
 
+from .. import netguard
 from .sources import SOURCES_BY_ID
 
 USER_AGENT = "Aegis-OSINT/1.0 (passive Recherche in oeffentlichen Quellen)"
@@ -43,20 +42,12 @@ class SourceDisabled(SourceError):
 
 
 def is_public_ip(value: str) -> bool:
-    try:
-        address = ipaddress.ip_address(value)
-    except ValueError:
-        return False
-    return address.is_global and not address.is_multicast
+    return netguard.public_ip(value)
 
 
 def resolve_public(host: str) -> bool:
     """SSRF-Schutz: Der Host muss ausschließlich auf Adressen im öffentlichen Internet zeigen."""
-    try:
-        infos = socket.getaddrinfo(host, None)
-    except (socket.gaierror, UnicodeError):
-        return False
-    return bool(infos) and all(is_public_ip(info[4][0]) for info in infos)
+    return bool(netguard.addresses(host))
 
 
 @dataclass
@@ -81,7 +72,7 @@ class OsintHttp:
         self._client: httpx.AsyncClient | None = None
 
     async def __aenter__(self) -> "OsintHttp":
-        self._client = httpx.AsyncClient(timeout=httpx.Timeout(25, connect=10), transport=self.transport,
+        self._client = httpx.AsyncClient(timeout=httpx.Timeout(25, connect=10), transport=netguard.transport(self.transport),
                                          follow_redirects=False, headers={"User-Agent": USER_AGENT})
         return self
 
@@ -117,13 +108,15 @@ class OsintHttp:
                 started = time.monotonic()
                 try:
                     if body is None:
-                        response = await self._client.get(url, headers=headers or {},
-                                                          timeout=timeout if timeout else httpx.USE_CLIENT_DEFAULT)
+                        response = await netguard.fetch(self._client, "GET", url, MAX_BODY, headers=headers or {},
+                                                        timeout=timeout if timeout else httpx.USE_CLIENT_DEFAULT)
                     else:
                         raw = isinstance(body, (str, bytes))  # XML-Abfragen (Trafikverket) gehen als Text
-                        response = await self._client.post(url, headers=headers or {},
-                                                           content=body if raw else None, json=None if raw else body,
-                                                           timeout=timeout if timeout else httpx.USE_CLIENT_DEFAULT)
+                        response = await netguard.fetch(self._client, "POST", url, MAX_BODY, headers=headers or {},
+                                                        content=body if raw else None, json=None if raw else body,
+                                                        timeout=timeout if timeout else httpx.USE_CLIENT_DEFAULT)
+                except netguard.TooLarge as exc:
+                    raise SourceError(f"{SOURCES_BY_ID[source].name}: Antwort zu groß.") from exc
                 except httpx.HTTPError as exc:
                     self.requests.append(Request(source, url, None, round((time.monotonic() - started) * 1000),
                                                  exc.__class__.__name__))
@@ -153,8 +146,6 @@ class OsintHttp:
             raise SourceError(f"{SOURCES_BY_ID[source].name}: Das Guthaben ist aufgebraucht (402).")
         if response.status_code not in ok:
             raise SourceError(f"{SOURCES_BY_ID[source].name} antwortet mit Status {response.status_code}.")
-        if len(response.content) > MAX_BODY:
-            raise SourceError(f"{SOURCES_BY_ID[source].name}: Antwort zu groß.")
         return response
 
     async def json(self, source: str, url: str, params: dict | None = None, headers: dict | None = None,

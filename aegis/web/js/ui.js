@@ -6,6 +6,8 @@ export function h(tag, attrs = {}, ...children) {
   const el = document.createElement(tag);
   for (const [key, value] of Object.entries(attrs || {})) {
     if (value === null || value === undefined || value === false) continue;
+    // Addresses come from web pages and feeds too – never one that runs a script
+    if (key === 'href' && /^(javascript|vbscript):/i.test(String(value).replace(/[\x00-\x20]/g, ''))) continue;
     if (key === 'class') el.className = value;
     else if (key === 'html') el.innerHTML = value;
     else if (key === 'dataset') Object.assign(el.dataset, value);

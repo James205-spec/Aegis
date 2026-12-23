@@ -209,17 +209,20 @@ More screenshots for every area are in [`docs/screenshots`](docs/screenshots).
 
 | Topic | Implementation |
 |---|---|
-| Passwords | Stored only as **Argon2id** hashes. Minimum length 10, lock-out after five failed attempts. |
+| Passwords | Stored only as **Argon2id** hashes. Minimum length 10, lock-out after five failed attempts. Without a login the server accepts only small requests. |
 | Databases | **Every** database is an SQLCipher file with **AES-256** (CBC, HMAC-SHA512 per page): the main database and each knowledge base separately, each with its own 256-bit key. |
 | Keys | One 256-bit master key (`AEGIS_MASTER_KEY` or `data/master.key`, mode 600); HKDF-SHA256 derives the key of each database. |
 | API keys, tokens | Additionally encrypted per field with **AES-256-GCM**; never shown again after saving, never in the log, never sent to the language model. |
 | Vault | Connector and wallet credentials are redacted before anything reaches a model. Payments pass a money lock in code; a breach locks the wallet. |
 | Sessions | HttpOnly cookie (`SameSite=Lax`); the database holds only the SHA-256 hash of the token. Cross-origin writes are rejected, strict Content Security Policy. |
 | Apps | Mac and Windows apps bind the backend to 127.0.0.1 only, with a fresh access key at every start. |
-| Agent | Tools run with the rights of the requesting account. Web fetches cannot reach the internal network. Risky actions need a confirmation in a new message; desktop access needs the *Allow* button. |
+| Programs of the AI team | On Linux they run in a **Landlock sandbox**: no access to databases, keys or other processes, no network connections. Where the system can't isolate them completely, only administrators may run code. |
+| Agent | Tools run with the rights of the requesting account. Web fetches cannot reach the internal network – the address is checked when connecting, not only before. Risky actions need a confirmation in a new message; desktop access needs the *Allow* button. |
 
 > [!IMPORTANT]
 > Back up the master key separately from the databases. Without it the data cannot be recovered.
+
+Found a vulnerability? Please report it privately, see [SECURITY.md](SECURITY.md).
 
 ## Research: legal framework
 

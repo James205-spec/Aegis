@@ -408,7 +408,7 @@ async def _check_tests(svc: "TeamService", row: dict, workspace: str) -> dict | 
     if not code.exec_allowed(svc.core) or not code.test_plan(code.listing(svc.core, workspace)):
         return None
     try:
-        result = await code.run_tests(svc.core, workspace)
+        result = await code.run_tests(svc.core, workspace, user=svc.core.user_by_id(row["user_id"]))
     except code.CodeError:
         return None
     svc.update_state(row["id"], tests={k: result[k] for k in ("ok", "bestanden", "fehlgeschlagen")}

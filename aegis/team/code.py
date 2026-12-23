@@ -8,7 +8,9 @@ Ausführen (``run``) ist bewusst eingehegt:
   - nur bekannte Sprachen, deren Programm auf dem Rechner installiert ist (Python immer),
   - eigener leerer Ordner als Arbeitsverzeichnis, Umgebung ohne Schlüssel/Variablen von Ægis,
   - Zeitlimit, unter Linux/macOS zusätzlich Grenzen für CPU-Zeit, Speicher, Dateigröße und Prozesse,
-  - unter Linux ohne Netzwerk, wenn das System es erlaubt (``unshare -rn``),
+  - unter Linux in der Sandbox (``aegis/sandbox.py``): kein Zugriff auf Daten und Schlüssel von Ægis, kein Netzwerk,
+  - ohne vollständige Sandbox (macOS, Windows, Linux vor 6.12) nur für Administratoren: Das Programm läuft unter demselben
+    Systemkonto wie Ægis und könnte sonst Schlüssel und Datenbanken lesen,
   - Administratoren können das Ausführen in den Einstellungen abschalten (``team_code_exec``).
 Neue oder geänderte Dateien, die das Programm schreibt, kommen zurück in den Arbeitsplatz (z. B. ein erzeugtes Diagramm).
 
@@ -26,6 +28,7 @@ import os
 import re
 import secrets
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -34,6 +37,7 @@ import zipfile
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from .. import sandbox
 from ..db import now
 
 if TYPE_CHECKING:
@@ -238,26 +242,27 @@ def available_languages() -> dict[str, str]:
     return out
 
 
-_NET_ISOLATION: bool | None = None
-
-
-def _net_isolation() -> bool:
-    """Linux: Prozess ohne Netzwerk starten (eigener Netz-Namensraum, ohne root über einen Nutzer-Namensraum)."""
-    global _NET_ISOLATION
-    if _NET_ISOLATION is None:
-        _NET_ISOLATION = False
-        if sys.platform.startswith("linux") and shutil.which("unshare"):
-            try:
-                result = subprocess.run(["unshare", "-rn", "true"], capture_output=True, timeout=5)
-                _NET_ISOLATION = result.returncode == 0
-            except (OSError, subprocess.SubprocessError):
-                _NET_ISOLATION = False
-    return _NET_ISOLATION
+def _process_limit() -> int:
+    """Höchstzahl der Prozesse und Threads dieses Systemkontos: was schon läuft plus Platz für das Programm. Ohne Grenze
+    legt ein Programm, das sich endlos selbst startet, den ganzen Server lahm."""
+    uid, running = os.getuid(), 0
+    try:
+        for name in os.listdir("/proc"):
+            if name.isdigit():
+                try:
+                    if os.stat(f"/proc/{name}").st_uid == uid:
+                        running += len(os.listdir(f"/proc/{name}/task"))
+                except OSError:
+                    continue
+    except OSError:
+        return 0
+    return running + 400
 
 
 def _limits(timeout: int):
     if os.name != "posix":
         return None
+    processes = _process_limit() if sys.platform.startswith("linux") else 0
 
     def apply() -> None:  # läuft im Kindprozess vor dem Start
         import resource
@@ -271,6 +276,8 @@ def _limits(timeout: int):
         if sys.platform.startswith("linux"):  # macOS kennt RLIMIT_AS nicht zuverlässig
             try:
                 resource.setrlimit(resource.RLIMIT_AS, (2 * 1024 ** 3, 2 * 1024 ** 3))
+                if processes:
+                    resource.setrlimit(resource.RLIMIT_NPROC, (processes, processes))
             except (ValueError, OSError):
                 pass
         os.setsid()
@@ -286,14 +293,14 @@ def _env(home: str) -> dict:
     return env
 
 
-async def _exec(cmd: list[str], cwd: str, stdin: str, timeout: int, isolate: bool) -> dict:
-    if isolate:
-        cmd = ["unshare", "-rn", *cmd]
+async def _exec(core: "Core", cmd: list[str], cwd: str, stdin: str, timeout: int) -> dict:
+    cmd = await asyncio.to_thread(lambda: sandbox.wrap(cmd, cwd, core.config.data_dir))
+    limits = await asyncio.to_thread(_limits, timeout)
     started = time.monotonic()
     try:
         proc = await asyncio.create_subprocess_exec(
             *cmd, cwd=cwd, env=_env(cwd), stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE, preexec_fn=_limits(timeout))
+            stderr=asyncio.subprocess.PIPE, preexec_fn=limits)
     except FileNotFoundError:
         return {"exit": 127, "stdout": "", "stderr": f"Programm „{cmd[0]}“ nicht gefunden.", "timeout": False,
                 "seconds": 0.0}
@@ -313,6 +320,7 @@ async def _exec(cmd: list[str], cwd: str, stdin: str, timeout: int, isolate: boo
         except (ProcessLookupError, PermissionError, OSError):
             pass
         out, err = await proc.communicate()
+    _kill(proc)  # was das Programm im Hintergrund zurückgelassen hat
     return {"exit": proc.returncode if not timed_out else -9, "stdout": _cut(out), "stderr": _cut(err),
             "timeout": timed_out, "seconds": round(time.monotonic() - started, 2)}
 
@@ -339,11 +347,22 @@ def exec_allowed(core: "Core") -> bool:
     return core.get_bool("team_code_exec")
 
 
-async def run(core: "Core", workspace: str, path: str = "", stdin: str = "", timeout: int = DEFAULT_TIMEOUT,
-              args: list[str] | None = None) -> dict:
-    """Programm des Arbeitsplatzes ausführen. Liefert Ausgabe, Rückgabewert und neu erzeugte Dateien."""
+def check_exec(core: "Core", user: dict | None) -> None:
+    """Darf dieser Nutzer hier Code ausführen? Ohne vollständige Sandbox nur Administratoren."""
     if not exec_allowed(core):
         raise CodeError("Code ausführen ist in den Einstellungen abgeschaltet (Einstellungen → AI Team).")
+    if (user or {}).get("role") != "admin" and not sandbox.strict():
+        raise CodeError(NO_SANDBOX)
+
+
+NO_SANDBOX = ("Code ausführen dürfen auf diesem Server nur Administratoren: Das System kann fremde Programme nicht "
+              "vollständig abschotten (nötig ist Linux ab Kernel 6.12 mit Landlock).")
+
+
+async def run(core: "Core", workspace: str, path: str = "", stdin: str = "", timeout: int = DEFAULT_TIMEOUT,
+              args: list[str] | None = None, *, user: dict | None) -> dict:
+    """Programm des Arbeitsplatzes für ``user`` ausführen. Liefert Ausgabe, Rückgabewert und neu erzeugte Dateien."""
+    await asyncio.to_thread(check_exec, core, user)
     files = listing(core, workspace)
     if not files:
         raise CodeError("Der Arbeitsplatz ist leer – erst Dateien schreiben.")
@@ -362,18 +381,18 @@ async def run(core: "Core", workspace: str, path: str = "", stdin: str = "", tim
                         + ", ".join(available_languages().values()) + ".")
     timeout = int(max(5, min(MAX_TIMEOUT, timeout or DEFAULT_TIMEOUT)))
     args = [str(a)[:200] for a in (args or [])][:20]
-    isolate = _net_isolation()
+    isolate = await asyncio.to_thread(sandbox.offline)
     with tempfile.TemporaryDirectory(prefix="aegis-code-") as tmp:
         before = materialize(core, workspace, tmp, files)
         subst = {"{python}": sys.executable, "{f}": path, "{o}": os.path.join(tmp, ".aegis-build", "programm")}
         steps = []
         if lang.get("build"):
             os.makedirs(os.path.join(tmp, ".aegis-build"), exist_ok=True)
-            build = await _exec([subst.get(p, p) for p in lang["build"]], tmp, "", timeout, isolate)
+            build = await _exec(core, [subst.get(p, p) for p in lang["build"]], tmp, "", timeout)
             steps.append({"schritt": "übersetzen", **build})
             if build["exit"] != 0:
                 return _result(path, lang, steps, [], isolate)
-        result = await _exec([subst.get(p, p) for p in lang["run"]] + args, tmp, stdin, timeout, isolate)
+        result = await _exec(core, [subst.get(p, p) for p in lang["run"]] + args, tmp, stdin, timeout)
         steps.append({"schritt": "ausführen", **result})
         produced = collect(core, workspace, tmp, before)
     return _result(path, lang, steps, produced, isolate)
@@ -391,6 +410,23 @@ def materialize(core: "Core", workspace: str, target_dir: str, files: list[dict]
     return before
 
 
+def _read_plain(file: Path, root: str, limit: int) -> bytes | None:
+    """Inhalt einer Datei, die wirklich in ``root`` liegt. Das Programm bestimmt, was im Ordner steht: Ein Link auf den
+    Schlüssel von Ægis darf nicht dazu führen, dass Ægis selbst ihn liest und ins Projekt legt."""
+    try:
+        handle = os.open(file, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+                         | getattr(os, "O_BINARY", 0))
+    except OSError:
+        return None
+    with os.fdopen(handle, "rb") as opened:
+        info = os.fstat(handle)
+        where = os.path.realpath(f"/proc/self/fd/{handle}" if os.path.isdir("/proc/self/fd") else file)
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink > 1 or not where.startswith(root + os.sep):
+            return None
+        data = opened.read(limit + 1)
+    return data if len(data) <= limit else None
+
+
 _COLLECT_SKIP = (".aegis-build/", ".go/", ".gocache/", ".cache/", "__pycache__/", ".pytest_cache/", "node_modules/")
 
 
@@ -398,8 +434,9 @@ def collect(core: "Core", workspace: str, source_dir: str, before: dict[str, str
     """Vom Programm neu geschriebene oder geänderte Dateien zurück in den Arbeitsplatz holen."""
     produced: list[str] = []
     max_file = limits_for(workspace)[1]
+    root = os.path.realpath(source_dir)
     for file in sorted(Path(source_dir).rglob("*")):
-        if not file.is_file():
+        if file.is_symlink() or not file.is_file():
             continue
         rel = file.relative_to(source_dir).as_posix()
         if rel.startswith(_COLLECT_SKIP) or any(f"/{d}" in "/" + rel for d in _COLLECT_SKIP):
@@ -408,8 +445,8 @@ def collect(core: "Core", workspace: str, source_dir: str, before: dict[str, str
             rel = clean_path(rel)
         except CodeError:
             continue
-        data = file.read_bytes()
-        if len(data) > max_file or before.get(rel) == hashlib.sha1(data).hexdigest():
+        data = _read_plain(file, root, max_file)
+        if data is None or before.get(rel) == hashlib.sha1(data).hexdigest():
             continue
         try:
             write(core, workspace, rel, data, binary=_ext(rel) not in TEXT_EXT)
@@ -470,22 +507,21 @@ def parse_test_counts(label: str, text: str, exit_code: int) -> dict:
     return {"bestanden": passed, "fehlgeschlagen": failed}
 
 
-async def run_tests(core: "Core", workspace: str, timeout: int = 180) -> dict:
-    """Alle Tests des Projekts ausführen (abgeschottet wie ``run``). Ergebnis je Testart plus Summe."""
-    if not exec_allowed(core):
-        raise CodeError("Code ausführen ist in den Einstellungen abgeschaltet (Einstellungen → AI Team).")
+async def run_tests(core: "Core", workspace: str, timeout: int = 180, *, user: dict | None) -> dict:
+    """Alle Tests des Projekts für ``user`` ausführen (abgeschottet wie ``run``). Ergebnis je Testart plus Summe."""
+    await asyncio.to_thread(check_exec, core, user)
     files = listing(core, workspace)
     plans = test_plan(files)
     if not plans:
         raise CodeError("Keine Tests gefunden. Lege sie z. B. als tests/test_*.py (Python) oder *.test.js (Node) an.")
     timeout = int(max(10, min(MAX_TIMEOUT, timeout)))
-    isolate = _net_isolation()
+    isolate = await asyncio.to_thread(sandbox.offline)
     runs = []
     with tempfile.TemporaryDirectory(prefix="aegis-tests-") as tmp:
         materialize(core, workspace, tmp, files)
         for plan in plans:
             argv = [sys.executable if part == "{python}" else part for part in plan["argv"]]
-            result = await _exec(argv, tmp, "", timeout, isolate)
+            result = await _exec(core, argv, tmp, "", timeout)
             text = result["stdout"] + "\n" + result["stderr"]
             counts = parse_test_counts(plan["label"], text, result["exit"])
             runs.append({"art": plan["label"], "ok": result["exit"] == 0 and not result["timeout"], **counts,
@@ -520,12 +556,18 @@ def import_zip(core: "Core", workspace: str, data: bytes) -> dict:
     names = [n for n in archive.namelist() if not n.endswith("/")]
     prefix = os.path.commonprefix(names)
     prefix = prefix[:prefix.rfind("/") + 1] if "/" in prefix else ""
-    items = []
+    items, total = [], 0
     for name in names[:PROJECT_MAX_FILES]:
         info = archive.getinfo(name)
         if info.file_size > PROJECT_MAX_FILE_BYTES:
             continue
-        items.append((name[len(prefix):], archive.read(name)))
+        total += info.file_size
+        if total > PROJECT_MAX_TOTAL_BYTES:  # stark gepackte Archive: vor dem Auspacken aufhören
+            raise CodeError(f"Entpackt ist das Archiv größer als {PROJECT_MAX_TOTAL_BYTES // 1_000_000} MB.")
+        try:
+            items.append((name[len(prefix):], archive.read(name)))
+        except (zipfile.BadZipFile, RuntimeError, NotImplementedError, OSError, EOFError) as exc:
+            raise CodeError("Das ZIP-Archiv ist beschädigt oder mit einem Passwort geschützt.") from exc
     return import_files(core, workspace, items)
 
 

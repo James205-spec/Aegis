@@ -179,7 +179,7 @@ def project_folder(project_id: str, richtung: str, user: dict = Depends(current_
 async def project_tests(project_id: str, user: dict = Depends(current_user), core: Core = Depends(get_core)):
     try:
         projects.row(core, project_id, user)
-        result = await code.run_tests(core, code.workspace_for_project(project_id))
+        result = await code.run_tests(core, code.workspace_for_project(project_id), user=user)
     except (TeamError, code.CodeError) as exc:
         raise _fail(exc) from exc
     projects.save_state(core, project_id, last_tests={k: result[k] for k in ("ok", "bestanden", "fehlgeschlagen")})

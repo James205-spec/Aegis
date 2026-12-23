@@ -63,6 +63,8 @@ expect "Datenverzeichnis: nur aegis (700)" test "$(mode_of /var/lib/aegis)" = "7
 expect "Programm gehört root" test "$(stat -c '%U' /opt/aegis/app)" = root
 expect "Ægis lauscht nur lokal" has /etc/aegis/aegis.env "^AEGIS_HOST=127.0.0.1$"
 expect "Cookies nur über HTTPS" has /etc/aegis/aegis.env "^AEGIS_SECURE_COOKIES=1$"
+expect "setup code for the first account is set and printed" \
+  grep -q "$(sed -n 's/^AEGIS_SETUP_CODE=//p' /etc/aegis/aegis.env | grep -E '^([A-Z2-9]{4}-){2}[A-Z2-9]{4}$')" /tmp/install.log
 expect "systemd-Dienst bekommt den Schlüssel als Credential" has "$UNIT" "^LoadCredential=master.key:/etc/aegis/master.key$"
 expect "systemd-Dienst startet die installierte Fassung" has "$UNIT" "^ExecStart=/opt/aegis/venv/bin/python -m aegis$"
 expect "keine Platzhalter mehr in der Unit" lacks "$UNIT" "@"

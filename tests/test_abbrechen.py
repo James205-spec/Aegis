@@ -303,12 +303,12 @@ def test_cancel_interrupts_the_running_model_call_of_the_deep_research(world, co
 
 # --- Programme der KI-Mitarbeiter laufen nach dem Abbruch nicht verwaist weiter ------------------------------------
 @pytest.mark.skipif(os.name != "posix", reason="Prozessgruppen gibt es nur unter POSIX")
-def test_cancel_kills_programs_started_by_an_agent(tmp_path):
+def test_cancel_kills_programs_started_by_an_agent(core, tmp_path):
     pid_file = tmp_path / "pid"
 
     async def scenario():
-        job = asyncio.ensure_future(code._exec(["sh", "-c", f"echo $$ > {pid_file}; sleep 60"], str(tmp_path), "",
-                                               120, False))
+        job = asyncio.ensure_future(code._exec(core, ["sh", "-c", f"echo $$ > {pid_file}; sleep 60"], str(tmp_path),
+                                               "", 120))
         for _ in range(50):
             if pid_file.exists() and pid_file.read_text().strip():
                 break

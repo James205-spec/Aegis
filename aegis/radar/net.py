@@ -18,6 +18,7 @@ from urllib.robotparser import RobotFileParser
 
 import httpx
 
+from .. import netguard
 from ..osint.net import resolve_public
 
 USER_AGENT = "AegisRadar/1.0 (Feed-Leser; prueft oeffentliche Quellen auf neue Beitraege)"
@@ -84,7 +85,7 @@ def check_url(url: str) -> str:
     if parsed.username or parsed.password:
         raise RadarError("Adressen mit Benutzername oder Passwort werden nicht abgerufen.")
     address = _literal_ip(host)
-    if address is not None and not (address.is_global and not address.is_multicast):
+    if address is not None and not netguard.public_ip(str(address)):
         raise RadarError("Adressen in internen Netzen werden nicht abgerufen.")
     if address is None and ("." not in host or host.endswith((".local", ".internal", ".lan", ".home.arpa"))):
         raise RadarError("Adressen in internen Netzen werden nicht abgerufen.")
@@ -100,7 +101,7 @@ class RadarHttp:
         self._locks: dict[str, asyncio.Semaphore] = {}
 
     async def __aenter__(self) -> "RadarHttp":
-        self._client = httpx.AsyncClient(timeout=httpx.Timeout(20, connect=8), transport=self.transport,
+        self._client = httpx.AsyncClient(timeout=httpx.Timeout(20, connect=8), transport=netguard.transport(self.transport),
                                          follow_redirects=False,
                                          headers={"User-Agent": USER_AGENT, "Accept-Language": "en, de;q=0.8"})
         return self
@@ -133,7 +134,9 @@ class RadarHttp:
             lock = self._locks.setdefault(host, asyncio.Semaphore(2))  # höflich: höchstens zwei Abrufe je Host zugleich
             async with lock:
                 try:
-                    response = await self._client.get(url, headers=send)
+                    response = await netguard.fetch(self._client, "GET", url, MAX_BODY, headers=send)
+                except netguard.TooLarge as exc:
+                    raise RadarError(f"Die Antwort von {host} ist zu groß.") from exc
                 except httpx.TimeoutException as exc:
                     raise RadarError(f"{host} antwortet nicht (Zeitüberschreitung).") from exc
                 except httpx.HTTPError as exc:
@@ -158,8 +161,6 @@ class RadarHttp:
                                     else ""))
             if response.status_code not in ok:
                 raise RadarError(f"{host} antwortet mit Status {response.status_code}.")
-            if len(response.content) > MAX_BODY:
-                raise RadarError(f"Die Antwort von {host} ist zu groß.")
             return Page(url, response.status_code, response.content, response.headers)
         raise RadarError("Zu viele Weiterleitungen.")
 

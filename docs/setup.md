@@ -50,8 +50,8 @@ Linux it only answers containers when started with `OLLAMA_HOST=0.0.0.0`, which 
 
 ## 2. Create the administrator account
 
-Whoever opens a fresh Ægis first becomes its administrator. With Docker that takes the setup code from the end of the
-installation (the printed link fills it in; ten wrong tries lock it for 15 minutes).
+Whoever opens a fresh Ægis first becomes its administrator. With Docker and the Linux installer that takes the setup code
+from the end of the installation (Docker prints a link that fills it in; ten wrong tries lock it for 15 minutes).
 
 On first start Ægis asks for name, e-mail address and a password (at least 10 characters, letters plus digits or symbols).
 Only an Argon2id hash of the password is stored. This first account is the administrator; more accounts and roles

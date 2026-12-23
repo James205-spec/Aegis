@@ -23,6 +23,7 @@ from . import __version__
 from . import schedules
 from . import servertext
 from .agent.skills import seed_skills
+from .bodylimit import BodyLimit
 from .config import Config
 from .team.service import team
 from .core import Core
@@ -319,6 +320,7 @@ def create_app(config: Config | None = None) -> FastAPI:
     app.state.tasks = set()
     app.state.requests_in_flight = {}
     app.add_middleware(InFlightMiddleware, registry=app.state.requests_in_flight)
+    app.add_middleware(BodyLimit, core=core)
     _add_compression(app)
 
     @app.exception_handler(StarletteHTTPException)

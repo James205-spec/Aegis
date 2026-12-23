@@ -6,30 +6,26 @@ import secrets
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from .. import einrichtung, farbwelt, navigation, sprache
+from .. import attempts, einrichtung, farbwelt, navigation, sprache
 from ..core import Core, public_user
 from ..db import now
 from ..deps import COOKIE, client_ip, current_user, get_core, optional_user
 from ..security import (
-    hash_password, needs_rehash, new_token, token_hash, validate_email,
+    MAX_PASSWORD_INPUT, hash_password, needs_rehash, new_token, token_hash, validate_email,
     validate_password, verify_password,
 )
 
 router = APIRouter(prefix="/api", tags=["auth"])
 
-MAX_ATTEMPTS = 5
-LOCK_SECONDS = 15 * 60
-
-
 class Credentials(BaseModel):
-    email: str
-    password: str
+    email: str = Field(max_length=254)
+    password: str = Field(max_length=MAX_PASSWORD_INPUT)
 
 
 class NewAccount(BaseModel):
-    name: str
-    email: str
-    password: str
+    name: str = Field(max_length=200)
+    email: str = Field(max_length=300)
+    password: str = Field(max_length=MAX_PASSWORD_INPUT)
 
 
 class FirstAccount(NewAccount):
@@ -42,8 +38,8 @@ class ProfileUpdate(BaseModel):
 
 
 class PasswordChange(BaseModel):
-    current_password: str
-    new_password: str
+    current_password: str = Field(max_length=MAX_PASSWORD_INPUT)
+    new_password: str = Field(max_length=MAX_PASSWORD_INPUT)
 
 
 def _start_session(core: Core, user: dict, request: Request, response: Response) -> None:
@@ -129,20 +125,16 @@ def register(body: NewAccount, request: Request, response: Response, core: Core 
 def login(body: Credentials, request: Request, response: Response, core: Core = Depends(get_core)):
     email = body.email.strip().lower()
     ip = client_ip(request)
-    since = now() - LOCK_SECONDS
-    core.db.x("DELETE FROM login_attempts WHERE ts < ?", (since,))
-    for key in (f"mail:{email}", f"ip:{ip}:{email}"):
-        if core.db.val("SELECT count(*) FROM login_attempts WHERE key = ? AND ts >= ?", (key, since)) >= MAX_ATTEMPTS:
-            raise HTTPException(429, "Zu viele Fehlversuche. Bitte in 15 Minuten erneut versuchen.")
+    if not attempts.begin(core, f"mail:{email}"):
+        raise HTTPException(429, attempts.MESSAGE)
     user = core.db.one("SELECT * FROM users WHERE email = ?", (email,))
     ok = verify_password(user["password_hash"] if user else None, body.password)
     if not ok or not user["active"]:
-        core.db.x("INSERT INTO login_attempts(key, ts) VALUES(?,?)", (f"mail:{email}", now()))
         core.audit("login_failed", email, None, ip)
         raise HTTPException(401, "E-Mail-Adresse oder Passwort ist falsch.")
     if needs_rehash(user["password_hash"]):
         core.db.x("UPDATE users SET password_hash = ? WHERE id = ?", (hash_password(body.password), user["id"]))
-    core.db.x("DELETE FROM login_attempts WHERE key = ?", (f"mail:{email}",))
+    attempts.succeeded(core, f"mail:{email}")
     _start_session(core, user, request, response)
     core.audit("login", "", user, ip)
     return public_user(user)
@@ -176,8 +168,13 @@ def update_me(body: ProfileUpdate, user: dict = Depends(current_user), core: Cor
 @router.post("/me/password")
 def change_password(body: PasswordChange, request: Request, user: dict = Depends(current_user),
                     core: Core = Depends(get_core)):
+    key = f"passwort:{user['id']}"
+    if not attempts.begin(core, key):
+        raise HTTPException(429, attempts.MESSAGE)
     if not verify_password(user["password_hash"], body.current_password):
+        core.audit("password_change_failed", "", user, client_ip(request))
         raise HTTPException(403, "Das aktuelle Passwort ist falsch.")
+    attempts.succeeded(core, key)
     problem = validate_password(body.new_password)
     if problem:
         raise HTTPException(422, problem)

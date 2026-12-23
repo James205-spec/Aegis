@@ -284,6 +284,12 @@ chmod 600 "$CONF/master.key"
 HOST=127.0.0.1
 SECURE=1
 if [ "$MODE" = http ]; then HOST=0.0.0.0; SECURE=0; fi
+# Whoever opens a fresh Ægis first becomes its administrator. The setup code makes sure that this is you and not somebody
+# else in the network. It has no meaning once an account exists.
+SETUP_CODE="$(sed -n 's/^AEGIS_SETUP_CODE=//p' "$CONF/aegis.env" 2>/dev/null | tail -n 1 || true)"
+if [ -z "$SETUP_CODE" ] && [ "$FIRST_INSTALL" = 1 ]; then
+  SETUP_CODE="$(python3 -c 'import secrets; print("-".join("".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(4)) for _ in range(3)))')"
+fi
 cat > "$CONF/aegis.env" <<EOF
 # $MARK (deploy/install.sh) – rewritten on every update.
 # Your own additions belong in $CONF/aegis.local.env
@@ -292,6 +298,7 @@ AEGIS_HOST=$HOST
 AEGIS_PORT=$PORT
 AEGIS_SECURE_COOKIES=$SECURE
 EOF
+if [ -n "$SETUP_CODE" ]; then printf 'AEGIS_SETUP_CODE=%s\n' "$SETUP_CODE" >> "$CONF/aegis.env"; fi
 chown root:"$SERVICE_USER" "$CONF/aegis.env"
 chmod 640 "$CONF/aegis.env"
 printf 'MODE=%s\nDOMAIN=%s\nOCR=%s\nPORT=%s\nAUTOUPDATE=%s\n' "$MODE" "$DOMAIN" "$OCR" "$PORT" "$AUTOUPDATE" > "$CONF/install.conf"
@@ -469,6 +476,11 @@ echo
 echo "  Open in your browser:"
 for url in "${URLS[@]}"; do echo "    $url"; done
 echo
+if [ "$FIRST_INSTALL" = 1 ]; then
+  printf '  Setup code for your account: \033[1;36m%s\033[0m\n' "$SETUP_CODE"
+  echo "    The first account (administrator) can only be created with this code."
+  echo
+fi
 if [ "$MODE" = lokal ]; then
   echo "  Phone and PC trust the certificate only after installing it once:"
   echo "    http://$SHORT.local/certificate  download it and mark it as trusted"

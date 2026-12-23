@@ -1409,7 +1409,7 @@ def train(job: dict) -> None:
 
     if method == "full":
         if used_best:
-            state = torch.load(os.path.join(best_dir, "trainable.pt"))
+            state = torch.load(os.path.join(best_dir, "trainable.pt"), weights_only=True)
             model.load_state_dict(state, strict=False)
         if grad_ckpt:
             model.gradient_checkpointing_disable()

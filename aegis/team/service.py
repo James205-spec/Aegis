@@ -1363,7 +1363,7 @@ class TeamService:
                                            (user["id"],)) or 0,
                 "compute": compute, "can_manage": can_manage(user)}
 
-    def meta(self) -> dict:
+    def meta(self, user: dict) -> dict:
         from ..agent.tools import TOOLS
 
         categories: dict[str, list[dict]] = {}
@@ -1372,15 +1372,16 @@ class TeamService:
         return {"roles": {k: {kk: vv for kk, vv in v.items()} for k, v in ROLES.items()},
                 "traits": __import__("aegis.team.presets", fromlist=["TRAITS"]).TRAITS,
                 "runtimes": RUNTIMES, "rhythms": RHYTHMS, "cadences": CADENCES, "kinds": KINDS,
-                "avatar": avatars.options(), "tools": categories, "connectors": self.connector_choices(),
-                "kbs": [{"id": kb["id"], "name": kb["name"]} for kb in self.core.db.q(
-                    "SELECT id, name FROM knowledge_bases ORDER BY name")]}
+                "avatar": avatars.options(), "tools": categories, "connectors": self.connector_choices(user),
+                "kbs": [{"id": kb["id"], "name": kb["name"]} for kb in self.core.kb.list_for(user)]}
 
-    def connector_choices(self) -> dict:
-        """Für den Editor: verbundene Konnektoren und der Katalog (um Empfohlenes gleich verbinden zu können)."""
+    def connector_choices(self, user: dict) -> dict:
+        """Für den Editor (nur wer Mitarbeiter bearbeiten darf, sieht die verbundenen Konnektoren): verbundene Konnektoren
+        und der Katalog (um Empfohlenes gleich verbinden zu können)."""
         from ..tresor.connectors import CATALOG, CATALOG_BY_TYPE
 
-        rows = self.core.db.q("SELECT id, name, type, enabled, status FROM connectors ORDER BY name COLLATE NOCASE")
+        rows = self.core.db.q("SELECT id, name, type, enabled, status FROM connectors ORDER BY name COLLATE NOCASE") \
+            if can_manage(user) else []
         return {"connected": [{"id": r["id"], "name": r["name"], "type": r["type"], "enabled": bool(r["enabled"]),
                                "status": r["status"] or "",
                                "icon": CATALOG_BY_TYPE.get(r["type"], {}).get("icon", "rest"),

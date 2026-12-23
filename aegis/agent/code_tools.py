@@ -97,7 +97,8 @@ async def code_dateien(ctx: ToolContext, als_download: bool = False) -> dict:
 async def code_ausfuehren(ctx: ToolContext, pfad: str = "", eingabe: str = "", argumente: list[str] | None = None,
                           sekunden: int | None = None) -> dict:
     try:
-        return await code.run(ctx.core, _workspace(ctx), pfad, eingabe, sekunden or code.DEFAULT_TIMEOUT, argumente)
+        return await code.run(ctx.core, _workspace(ctx), pfad, eingabe, sekunden or code.DEFAULT_TIMEOUT, argumente,
+                              user=ctx.user)
     except code.CodeError as exc:
         return {"ok": False, "fehler": str(exc)}
 
@@ -106,7 +107,7 @@ async def code_tests(ctx: ToolContext, sekunden: int | None = None) -> dict:
     """Alle Tests im Arbeitsplatz ausführen; das Ergebnis kommt in den Arbeitsbericht und zum Projekt."""
     workspace = _workspace(ctx)
     try:
-        result = await code.run_tests(ctx.core, workspace, sekunden or 180)
+        result = await code.run_tests(ctx.core, workspace, sekunden or 180, user=ctx.user)
     except code.CodeError as exc:
         return {"ok": False, "fehler": str(exc)}
     task = _running_task(ctx)

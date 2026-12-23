@@ -10,14 +10,12 @@ import asyncio
 import csv
 import datetime as dt
 import io
-import ipaddress
 import json
 import math
 import operator
 import re
 import secrets
 import smtplib
-import socket
 from dataclasses import dataclass, field
 from email.message import EmailMessage
 from pathlib import Path
@@ -27,6 +25,7 @@ from urllib.parse import urljoin, urlparse
 import httpx
 
 from .. import drops as drop_service
+from .. import netguard
 from .. import schedules as schedule_service
 from .. import todos as todo_service
 from ..core import Core
@@ -575,16 +574,7 @@ async def date_calculate(ctx: ToolContext, start: str | None = None, add_days: i
 # --- Web ---------------------------------------------------------------------
 def is_public_host(host: str) -> bool:
     """Schutz vor SSRF: Nur Adressen im öffentlichen Internet sind erlaubt."""
-    try:
-        infos = socket.getaddrinfo(host, None)
-    except socket.gaierror:
-        return False
-    for info in infos:
-        address = ipaddress.ip_address(info[4][0])
-        if (address.is_private or address.is_loopback or address.is_link_local or address.is_reserved
-                or address.is_multicast or address.is_unspecified):
-            return False
-    return bool(infos)
+    return bool(netguard.addresses(host))
 
 
 class PageError(Exception):
@@ -597,7 +587,7 @@ async def load_page(core, url: str, max_bytes: int = 2_000_000) -> dict:
     if not re.match(r"^https?://", url, re.IGNORECASE):
         url = "https://" + url
     try:
-        async with httpx.AsyncClient(timeout=20, transport=core.http_transport, follow_redirects=False,
+        async with httpx.AsyncClient(timeout=20, transport=netguard.transport(core.http_transport), follow_redirects=False,
                                      headers={"User-Agent": "Aegis-Agent/1.0"}) as client:
             for _ in range(4):
                 parsed = urlparse(url)
@@ -605,7 +595,7 @@ async def load_page(core, url: str, max_bytes: int = 2_000_000) -> dict:
                     raise PageError("Ungültige Adresse.")
                 if not await asyncio.to_thread(is_public_host, parsed.hostname):
                     raise PageError("Diese Adresse ist nicht erreichbar oder liegt im internen Netz.")
-                response = await client.get(url)
+                response = await netguard.fetch(client, "GET", url, 4 * max_bytes, cut=True)
                 if response.status_code in (301, 302, 303, 307, 308) and response.headers.get("location"):
                     url = urljoin(url, response.headers["location"])
                     continue

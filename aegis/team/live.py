@@ -10,8 +10,10 @@ Beides läuft unter einer signierten, ablaufenden Adresse (``/api/team/live/<pro
 Ægis. In HTML-Seiten werden absolute Pfade („/api/…“, „/style.css“) auf den Projektpfad umgebogen (auch für
 ``fetch``), damit Apps ohne Anpassung laufen.
 
-Der Server läuft ohne Schlüssel von Ægis (leere Umgebung), mit Speichergrenze und hört nach 30 Minuten ohne Zugriff
-von selbst auf. Administratoren können Testserver in den Einstellungen abschalten (``team_live_servers``).
+Der Server läuft ohne Schlüssel von Ægis (leere Umgebung), mit Speichergrenze, unter Linux in der Sandbox
+(``aegis/sandbox.py``: kein Zugriff auf die Daten von Ægis) und hört nach 30 Minuten ohne Zugriff von selbst auf. Projekte
+von Nutzern ohne Administratorrechte dürfen dabei nur auf ihrem Port hören, nicht ins Netz; ohne vollständige Sandbox
+starten für sie nur statische Seiten. Administratoren können Testserver in den Einstellungen abschalten (``team_live_servers``).
 """
 from __future__ import annotations
 
@@ -32,6 +34,7 @@ import time
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from .. import sandbox
 from . import code
 
 if TYPE_CHECKING:
@@ -138,6 +141,7 @@ def _free_port() -> int:
 def _limits():
     if os.name != "posix":
         return None
+    processes = code._process_limit() if sys.platform.startswith("linux") else 0  # noqa: SLF001
 
     def apply() -> None:
         import resource
@@ -150,6 +154,8 @@ def _limits():
         if sys.platform.startswith("linux"):
             try:
                 resource.setrlimit(resource.RLIMIT_AS, (3 * 1024 ** 3, 3 * 1024 ** 3))
+                if processes:
+                    resource.setrlimit(resource.RLIMIT_NPROC, (processes, processes))
             except (ValueError, OSError):
                 pass
         os.setsid()
@@ -187,6 +193,16 @@ async def _wait_port(server: Server) -> bool:
     return False
 
 
+NO_SANDBOX = ("Testserver mit eigenem Programm dürfen auf diesem Server nur Administratoren starten: Das System kann fremde "
+              "Programme nicht vollständig abschotten (nötig ist Linux ab Kernel 6.12 mit Landlock).")
+
+
+def _command(core: "Core", argv: list[str], folder: str, admin: bool, port: int) -> list[str]:
+    if admin:
+        return sandbox.wrap(argv, folder, core.config.data_dir, programs=("node", "npm"), network=True)
+    return sandbox.wrap(argv, folder, core.config.data_dir, programs=("node", "npm"), port=port)
+
+
 async def start(core: "Core", project: dict) -> dict:
     if not allowed(core):
         raise code.CodeError("Testserver sind in den Einstellungen abgeschaltet (Einstellungen → KI).")
@@ -196,6 +212,15 @@ async def start(core: "Core", project: dict) -> dict:
         return status(core, project["id"], plan)
     if plan["mode"] == "none":
         raise code.CodeError(plan["why"] + " Lege eine index.html an oder einen Server, der auf PORT hört.")
+    # Es zählt, wem das Projekt gehört (sein Code läuft), nicht wer auf „Starten“ drückt
+    owner = core.user_by_id(project["user_id"])
+    admin = bool(owner) and owner["role"] == "admin"
+    await asyncio.to_thread(sandbox.offline)  # beim ersten Mal wird geprüft, was das System kann
+    if not admin and not await asyncio.to_thread(sandbox.strict):
+        raise code.CodeError(NO_SANDBOX)
+    if not admin and plan.get("install"):
+        raise code.CodeError("Pakete aus dem Internet (npm install) gibt es nur in Projekten von Administratoren. Schreibe "
+                             "den Server ohne Abhängigkeiten.")
     folder = tempfile.mkdtemp(prefix="aegis-live-")
     code.materialize(core, code.workspace_for_project(project["id"]), folder)
     server = Server(project["id"], plan["command"], _free_port(), folder)
@@ -203,18 +228,19 @@ async def start(core: "Core", project: dict) -> dict:
     env = code._env(folder)  # noqa: SLF001 – dieselbe leere Umgebung wie beim Ausführen
     env.update({"PORT": str(server.port), "HOST": "127.0.0.1", "BASE_PATH": "/", "NODE_ENV": "development",
                 "FLASK_RUN_PORT": str(server.port), "PYTHONUNBUFFERED": "1"})
+    limits = await asyncio.to_thread(_limits)
     try:
         if plan.get("install") and shutil.which("npm") and not os.path.isdir(os.path.join(folder, "node_modules")):
             server.log.append("$ npm install")
             install = await asyncio.create_subprocess_exec(
-                "npm", "install", "--no-audit", "--no-fund", cwd=folder, env=env, stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.STDOUT, preexec_fn=_limits())
+                *_command(core, ["npm", "install", "--no-audit", "--no-fund"], folder, admin, server.port), cwd=folder, env=env, stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.STDOUT, preexec_fn=limits)
             out, _ = await asyncio.wait_for(install.communicate(), timeout=300)
             server.log.extend(out.decode("utf-8", errors="replace").splitlines()[-40:])
         server.log.append(f"$ {plan['command']}  (PORT={server.port})")
         server.proc = await asyncio.create_subprocess_exec(
-            *_argv(plan["command"]), cwd=folder, env=env, stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE, stdin=asyncio.subprocess.DEVNULL, preexec_fn=_limits())
+            *_command(core, _argv(plan["command"]), folder, admin, server.port), cwd=folder, env=env, stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE, stdin=asyncio.subprocess.DEVNULL, preexec_fn=limits)
     except (OSError, ValueError, asyncio.TimeoutError) as exc:
         server.error = f"Start fehlgeschlagen: {exc}"
         await stop(project["id"], keep=True)

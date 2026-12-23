@@ -4,7 +4,7 @@
   "core": {
     "files": [
       "aegis/__init__.py", "aegis/__main__.py", "aegis/app.py", "aegis/core.py", "aegis/db.py", "aegis/crypto.py", "aegis/config.py", "aegis/deps.py",
-      "aegis/security.py", "aegis/jsonsafe.py", "aegis/routers/__init__.py", "aegis/routers/auth.py", "aegis/agent/__init__.py", "aegis/agent/runner.py",
+      "aegis/security.py", "aegis/attempts.py", "aegis/bodylimit.py", "aegis/netguard.py", "aegis/jsonsafe.py", "aegis/routers/__init__.py", "aegis/routers/auth.py", "aegis/agent/__init__.py", "aegis/agent/runner.py",
       "aegis/agent/tools.py", "aegis/agent/live.py", "aegis/web/index.html", "aegis/web/js/app.js", "aegis/web/js/api.js", "aegis/web/js/ui.js",
       "aegis/web/js/i18n.js", "aegis/web/css/app.css", "aegis/web/css/glas.css", "aegis/web/css/native.css", "aegis/web/js/zugang.js", "aegis/web/css/zugang.css", "requirements.txt", "requirements-dev.txt",
       "e2e/changed.mjs", "e2e/preload.mjs", ".github/workflows/tests.yml"
@@ -56,7 +56,7 @@
       "flows": ["arena", "modelltests", "lehrer", "datenqualitaet"]
     },
     "team": {
-      "files": ["aegis/team/**", "aegis/routers/team.py", "aegis/routers/projects.py", "aegis/agent/team_tools.py", "aegis/agent/code_tools.py", "aegis/web/js/views/team*.js", "aegis/web/js/views/akten.js", "aegis/web/js/views/projekte.js", "aegis/web/js/avatar*.js", "aegis/web/js/mascots.js", "aegis/web/css/team*.css", "aegis/web/css/projekte.css"],
+      "files": ["aegis/team/**", "aegis/sandbox.py", "aegis/sandbox_run.py", "aegis/routers/team.py", "aegis/routers/projects.py", "aegis/agent/team_tools.py", "aegis/agent/code_tools.py", "aegis/web/js/views/team*.js", "aegis/web/js/views/akten.js", "aegis/web/js/views/projekte.js", "aegis/web/js/avatar*.js", "aegis/web/js/mascots.js", "aegis/web/css/team*.css", "aegis/web/css/projekte.css"],
       "flows": ["team", "team-plus", "team-einstieg", "projekte", "kai_schwach", "abbrechen", "osint-auftrag", "glas-team"]
     },
     "startseite": {

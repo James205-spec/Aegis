@@ -90,7 +90,7 @@ async def overview(user: dict = Depends(current_user), core: Core = Depends(get_
 @router.get("/meta")
 async def meta(user: dict = Depends(current_user), core: Core = Depends(get_core)):
     svc = team(core)
-    return {**svc.meta(), "local_models": await svc.local_models(), "ai_local_model": core.get("local_model"),
+    return {**svc.meta(user), "local_models": await svc.local_models(), "ai_local_model": core.get("local_model"),
             "ai_local_label": svc.agent_label_for_default()}
 
 

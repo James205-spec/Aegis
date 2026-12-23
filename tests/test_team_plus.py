@@ -29,6 +29,9 @@ def run(coro):
     return asyncio.run(coro)
 
 
+BOSS = {"role": "admin"}
+
+
 def admin_user(core) -> dict:
     return core.db.one("SELECT * FROM users WHERE role = 'admin'")
 
@@ -51,20 +54,20 @@ def test_workspace_writes_runs_and_collects_produced_files(admin, core):
                                     "open('ergebnis.txt', 'w').write('42')\n")
     code.write(core, ws, "daten/info.json", '{"ok": true}')
     assert [f["path"] for f in code.listing(core, ws)] == ["daten/info.json", "main.py"]
-    result = run(code.run(core, ws, stdin="Robin"))
+    result = run(code.run(core, ws, stdin="Robin", user=BOSS))
     assert result["ok"] and result["datei"] == "main.py" and "Hallo Robin" in result["ausgabe"]
     assert result["neue_dateien"] == ["ergebnis.txt"] and code.read_text(core, ws, "ergebnis.txt") == "42"
     # Fehler kommen zurück, statt den Agenten abstürzen zu lassen
     code.write(core, ws, "kaputt.py", "raise ValueError('absichtlich')\n")
-    broken = run(code.run(core, ws, "kaputt.py"))
+    broken = run(code.run(core, ws, "kaputt.py", user=BOSS))
     assert not broken["ok"] and "absichtlich" in broken["fehler"]
     # Zeitlimit
     code.write(core, ws, "endlos.py", "while True: pass\n")
-    slow = run(code.run(core, ws, "endlos.py", timeout=1))
+    slow = run(code.run(core, ws, "endlos.py", timeout=1, user=BOSS))
     assert slow["zeitlimit_ueberschritten"] and not slow["ok"]
     # keine Schlüssel von Ægis in der Umgebung
     code.write(core, ws, "env.py", "import os; print(sorted(k for k in os.environ if 'KEY' in k or 'AEGIS' in k))\n")
-    assert run(code.run(core, ws, "env.py"))["ausgabe"].strip() == "[]"
+    assert run(code.run(core, ws, "env.py", user=BOSS))["ausgabe"].strip() == "[]"
     names = zipfile.ZipFile(io.BytesIO(code.zip_bytes(core, ws))).namelist()
     assert {"main.py", "daten/info.json", "ergebnis.txt"} <= set(names)
     # in der Datenbank verschlüsselt mit ihr – kein Klartext auf der Platte außerhalb
@@ -82,7 +85,7 @@ def test_code_execution_can_be_switched_off(admin, core):
     code.write(core, ws, "main.py", "print(1)")
     core.set("team_code_exec", "0")
     with pytest.raises(code.CodeError, match="abgeschaltet"):
-        run(code.run(core, ws))
+        run(code.run(core, ws, user=BOSS))
 
 
 def test_preview_is_signed_sandboxed_and_files_need_login(admin, core, client):

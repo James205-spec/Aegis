@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import re
 import secrets
+import threading
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
@@ -24,13 +25,23 @@ MIN_PASSWORD_LENGTH = 10
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
+# Jede Prüfung braucht 64 MB und einen Kern. Viele Anmeldungen zugleich (auch falsche, ohne Konto) dürfen einem kleinen
+# Server nicht den Speicher nehmen – sie warten, bis eine der wenigen Prüfungen fertig ist.
+_slots = threading.BoundedSemaphore(3)
+MAX_PASSWORD_INPUT = 500  # längere Eingaben sind kein Passwort (höchstens 256 Zeichen, siehe validate_password)
+
+
 def hash_password(password: str) -> str:
-    return _hasher.hash(password)
+    with _slots:
+        return _hasher.hash(password)
 
 
 def verify_password(password_hash: str | None, password: str) -> bool:
+    if len(password) > MAX_PASSWORD_INPUT:
+        return False
     try:
-        return _hasher.verify(password_hash or _DUMMY_HASH, password) and password_hash is not None
+        with _slots:
+            return _hasher.verify(password_hash or _DUMMY_HASH, password) and password_hash is not None
     except (VerificationError, InvalidHashError):
         return False
 

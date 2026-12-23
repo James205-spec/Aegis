@@ -144,7 +144,9 @@ The script
 - sets Ægis up as a hardened systemd service that starts at boot,
 - provides HTTPS and finally shows the addresses at which Ægis is reachable.
 
-Then open `https://raspberrypi.local` (or your Pi's name) in the browser and create the administrator account.
+Then open `https://raspberrypi.local` (or your Pi's name) in the browser and create the administrator account. This takes
+the **setup code** the script prints at the end – so nobody else in the network can become the administrator first. It is
+also in `/etc/aegis/aegis.env` (`sudo grep SETUP /etc/aegis/aegis.env`) and has no meaning once the account exists.
 
 > **Back up the master key!** Show it with `sudo cat /etc/aegis/master.key` and keep it in a safe place, e.g. your
 > password manager. Without it the encrypted databases can't be restored.

@@ -5,5 +5,7 @@
 	tls {$AEGIS_TLS:internal}
 	reverse_proxy aegis:8000 {
 		flush_interval -1
+		# Only “tailscale serve” may say who is logged in to Tailscale
+		header_up -Tailscale-*
 	}
 }

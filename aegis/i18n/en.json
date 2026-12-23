@@ -4948,5 +4948,12 @@
   "Zum Anhalten: /gedaechtnis whatsapp aus": "To stop: /gedaechtnis whatsapp aus",
   "Alle WhatsApp-Chats sind gelesen ({number_state_messages} Nachrichten). Neue Nachrichten kommen von selbst dazu.": "All WhatsApp chats are read ({number_state_messages} messages). New messages follow by themselves.",
   "Ihre WhatsApp-Chats ({number_state_messages} Nachrichten) sind noch nicht ins Wissensnetz gelesen.": "Your WhatsApp chats ({number_state_messages} messages) have not been read into the knowledge net yet.",
-  "Ægis liest Ihre WhatsApp-Chats: noch {number_state_left} von {number_state_messages} Nachrichten.": "Ægis is reading your WhatsApp chats: {number_state_left} of {number_state_messages} messages left."
+  "Ægis liest Ihre WhatsApp-Chats: noch {number_state_left} von {number_state_messages} Nachrichten.": "Ægis is reading your WhatsApp chats: {number_state_left} of {number_state_messages} messages left.",
+  "Code ausführen dürfen auf diesem Server nur Administratoren: Das System kann fremde Programme nicht vollständig abschotten (nötig ist Linux ab Kernel 6.12 mit Landlock).": "Only administrators may run code on this server: the system cannot fully isolate other people's programs (this needs Linux with kernel 6.12 or newer and Landlock).",
+  "Testserver mit eigenem Programm dürfen auf diesem Server nur Administratoren starten: Das System kann fremde Programme nicht vollständig abschotten (nötig ist Linux ab Kernel 6.12 mit Landlock).": "Only administrators may start test servers with a program of their own on this server: the system cannot fully isolate other people's programs (this needs Linux with kernel 6.12 or newer and Landlock).",
+  "Pakete aus dem Internet (npm install) gibt es nur in Projekten von Administratoren. Schreibe den Server ohne Abhängigkeiten.": "Packages from the internet (npm install) are only available in projects of administrators. Write the server without dependencies.",
+  "Entpackt ist das Archiv größer als {project_max_total_bytes_} MB.": "Unpacked, the archive is larger than {project_max_total_bytes_} MB.",
+  "Das ZIP-Archiv ist beschädigt oder mit einem Passwort geschützt.": "The ZIP archive is damaged or protected with a password.",
+  "Zu groß – so viel nimmt Ægis nur nach der Anmeldung an.": "Too large – Ægis only accepts this much after signing in.",
+  "Die Anfrage ist zu groß.": "The request is too large."
 }

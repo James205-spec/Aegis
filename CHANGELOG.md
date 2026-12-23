@@ -5,6 +5,31 @@ itself; Mac and PC fetch it from the Pi – or, without a server, from GitHub �
 [Updates](docs/builds.md)). There is no GitHub build.
 The entries up to 0.82.2 are short summaries.
 
+## 0.159.0 – 2026-12-23
+
+### Security audit
+
+The whole app was checked: access rights of all routes, login, uploads, web fetches, tools of the AI, terminal, desktop
+access, Telegram, sync, interface, dependencies and installers. These gaps are closed:
+
+- **Programs of the AI team run in a sandbox (Linux).** Code from a workspace, its tests and the test servers of projects
+  ran under the same system account as Ægis, so any account could have used them to read keys and databases. Now they only
+  see their own folder, have no network and can't touch other processes. Where the system can't isolate them completely
+  (Linux before 6.12, macOS, Windows), only administrators may run code. Files a program leaves behind are only taken over
+  if they really are in its folder. See [docs/ai-team.md](docs/ai-team.md#sandbox).
+- **Web fetches can't reach the own network by detours:** the address is checked at the moment of connecting, so a name that
+  changes its address in between leads nowhere. Addresses of a Tailscale network count as internal now. Pages, feeds and
+  research answers stop at a size limit while they load.
+- **Without a login the server accepts only small requests** (1 MB). Before, large bodies were read before the login was
+  checked.
+- **Passwords:** attempts are counted before the check, so many guesses at the same time no longer slip through; changing
+  the own password has a lock-out too; overlong input is refused; only a few password checks run at once.
+- **Linux installer:** the first account of a new installation needs the setup code that the script prints, as with Docker.
+- **Smaller things:** employees no longer see names of knowledge bases and connectors that are closed to them (AI team
+  editor); project ZIPs have a limit for the unpacked size; links from web pages can never run a script; Caddy no longer
+  passes on `Tailscale-…` headers from outside; the training on the PC loads its checkpoint without executing code.
+- **New:** [SECURITY.md](SECURITY.md) – how to report a vulnerability and what Ægis protects against.
+
 ## 0.158.0 – 2026-12-23
 
 ### Knowledge net: WhatsApp chats are read through, colors of Ægis

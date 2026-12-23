@@ -42,7 +42,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from .. import __version__, geraete_update, selfupdate, sicherung, zustand
+from .. import __version__, attempts, geraete_update, selfupdate, sicherung, zustand
 from ..core import Core
 from ..db import now
 from ..deps import client_ip, get_core, require_admin
@@ -53,8 +53,6 @@ from ..sync import (BATCH_ROWS, FieldCipher, SyncError, apply_changes, device_na
 
 router = APIRouter(prefix="/api/sync", tags=["abgleich"])
 
-MAX_ATTEMPTS = 5
-LOCK_SECONDS = 15 * 60
 SNAPSHOT_SECONDS = 3600
 MAX_CHANGES_BYTES = 512 * 1024 * 1024
 TELEGRAM_SETTINGS = {"telegram_enabled", "telegram_bot_token"}
@@ -95,19 +93,15 @@ def pair(body: PairBody, request: Request, core: Core = Depends(get_core)):
     if core.config.desktop_token or core.sync.is_client():
         raise HTTPException(404, "Nicht gefunden.")
     email, ip = body.email.strip().lower(), client_ip(request)
-    since = now() - LOCK_SECONDS
-    core.db.x("DELETE FROM login_attempts WHERE ts < ?", (since,))
-    for key in (f"mail:{email}", f"ip:{ip}:{email}"):
-        if core.db.val("SELECT count(*) FROM login_attempts WHERE key = ? AND ts >= ?", (key, since)) >= MAX_ATTEMPTS:
-            raise HTTPException(429, "Zu viele Fehlversuche. Bitte in 15 Minuten erneut versuchen.")
+    if not attempts.begin(core, f"mail:{email}"):
+        raise HTTPException(429, attempts.MESSAGE)
     user = core.db.one("SELECT * FROM users WHERE email = ?", (email,))
     if not verify_password(user["password_hash"] if user else None, body.password) or not user["active"]:
-        core.db.x("INSERT INTO login_attempts(key, ts) VALUES(?,?)", (f"mail:{email}", now()))
         core.audit("sync_pair_failed", email, None, ip)
         raise HTTPException(401, "E-Mail-Adresse oder Passwort ist falsch.")
     if user["role"] != "admin":
         raise HTTPException(403, "Koppeln dürfen nur Administratoren – das Gerät erhält alle Daten.")
-    core.db.x("DELETE FROM login_attempts WHERE key = ?", (f"mail:{email}",))
+    attempts.succeeded(core, f"mail:{email}")
     creds = core.sync.create_device(body.name.strip() or "Mac-App", user=user)
     core.audit("sync_device_added", f"Gerät „{body.name}“ gekoppelt", user, ip)
     return creds
