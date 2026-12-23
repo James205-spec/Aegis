@@ -5,6 +5,23 @@ itself; Mac and PC fetch it from the Pi – or, without a server, from GitHub �
 [Updates](docs/builds.md)). There is no GitHub build.
 The entries up to 0.82.2 are short summaries.
 
+## 0.162.0 – 2026-12-23
+
+### Programs run in a sandbox on Windows too
+
+- **Programs of the AI team on Windows** (code, its tests, test servers) run in an AppContainer: no access to the data and keys
+  of Ægis, the home folder or other drives, no network and no access to other processes. If a manipulated web page or message
+  talks the AI into running something, the damage stays small. Test servers in projects of administrators and `npm install`
+  reach the internet, but neither this computer nor the home network.
+- **Two things Windows leaves open:** a program can take a picture of the screen and read most settings of the account in the
+  registry, its environment variables among them. So on Windows running code stays with administrators.
+- **Memory and the number of processes** are limited now, and the time limit also ends what a program has started.
+- **Fixed on the way:** `npm install` and `npm start` did not start in projects on Windows.
+- **Different inside:** Bash (Git) and Go don't run and say so. The installer lets containers read the Python runtime of Ægis
+  when it lies outside `C:\Program Files`.
+- Checked on a real Windows (workflow **Sandbox**), also with an account without administrator rights. Details:
+  [docs/ai-team.md](docs/ai-team.md#sandbox).
+
 ## 0.161.0 – 2026-12-23
 
 ### Winter look with snowfall

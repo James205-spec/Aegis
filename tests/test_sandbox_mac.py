@@ -33,6 +33,7 @@ def run(places, *cmd: str, timeout: int = 60, **options) -> subprocess.Completed
 
 
 # --- The rules (everywhere) -------------------------------------------------------------------------------------------
+@pytest.mark.skipif(sys.platform == "win32", reason="such names don't exist there")
 def test_the_profile_forbids_everything_first_and_names_no_path_itself(places):
     data, folder = places
     odd = folder / 'a") (allow default) ("'

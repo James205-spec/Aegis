@@ -200,10 +200,8 @@ NO_SANDBOX = ("Testserver mit eigenem Programm dürfen auf diesem Server nur Adm
               "Programme nicht vollständig abschotten.")
 
 
-def _command(core: "Core", argv: list[str], folder: str, admin: bool, port: int) -> list[str]:
-    if admin:
-        return sandbox.wrap(argv, folder, core.config.data_dir, programs=("node", "npm"), network=True)
-    return sandbox.wrap(argv, folder, core.config.data_dir, programs=("node", "npm"), port=port)
+def _command(core: "Core", argv: list[str], folder: str, admin: bool, port: int | None) -> list[str]:
+    return sandbox.wrap(argv, folder, core.config.data_dir, programs=("node", "npm"), network=admin, port=port)
 
 
 async def start(core: "Core", project: dict) -> dict:
@@ -236,7 +234,7 @@ async def start(core: "Core", project: dict) -> dict:
         if plan.get("install") and shutil.which("npm") and not os.path.isdir(os.path.join(folder, "node_modules")):
             server.log.append("$ npm install")
             install = await asyncio.create_subprocess_exec(
-                *_command(core, ["npm", "install", "--no-audit", "--no-fund"], folder, admin, server.port), cwd=folder, env=env, stdout=asyncio.subprocess.PIPE,
+                *_command(core, ["npm", "install", "--no-audit", "--no-fund"], folder, admin, None), cwd=folder, env=env, stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.STDOUT, preexec_fn=limits)
             out, _ = await asyncio.wait_for(install.communicate(), timeout=300)
             server.log.extend(out.decode("utf-8", errors="replace").splitlines()[-40:])

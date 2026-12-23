@@ -127,6 +127,9 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: 
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Aegis KI-Rechner (App)"""; Flags: runhidden; StatusMsg: "{cm:Firewall}"
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""Aegis KI-Rechner (App)"" dir=in action=allow program=""{app}\python\pythonw.exe"" protocol=TCP localport=11435 remoteip=LocalSubnet profile=private,domain"; Flags: runhidden
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""Aegis KI-Rechner (App)"" dir=in action=allow program=""{app}\python\pythonw.exe"" protocol=TCP localport=11435 remoteip=100.64.0.0/10 profile=any"; Flags: runhidden
+; Sandbox for programs of the AI team (aegis/sandbox_windows.py): containers may read the Python runtime. Below
+; C:\Program Files that is so anyway; in a folder of one's own choice only the installer has the right to allow it
+Filename: "{sys}\icacls.exe"; Parameters: """{app}\python"" /grant ""*S-1-15-2-1:(OI)(CI)RX"" /q"; Flags: runhidden
 ; Updates ohne Nachfrage: geplante Aufgabe mit den Rechten dieser Installation (nur einmal hier nachgefragt)
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File ""{app}\update\aufgabe-einrichten.ps1"" -App ""{app}"""; Flags: runhidden; StatusMsg: "{cm:QuietUpdates}"
 ; Nach einer Installation von Hand läuft Ægis (ohne Fenster) samt KI-Rechner gleich wieder, wenn er eingeschaltet ist

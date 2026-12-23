@@ -45,6 +45,28 @@ jobs:
         run: |
           python -m pytest -q -rs --tb=short tests/test_sandbox*.py > result.txt 2>&1 || true
           cat result.txt
+      - name: Again with an account without administrator rights (Windows)
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $password = ConvertTo-SecureString "Aa1!$([guid]::NewGuid())" -AsPlainText -Force
+          New-LocalUser ordinary -Password $password | Out-Null
+          Add-LocalGroupMember -Group Users -Member ordinary
+          $work = 'C:\ordinary'
+          Copy-Item -Recurse $PWD $work
+          icacls $work /grant 'ordinary:(OI)(CI)M' /q | Out-Null
+          $python = (Get-Command python).Source
+          Start-Process $python -Credential (New-Object pscredential 'ordinary', $password) -LoadUserProfile -UseNewEnvironment -Wait -WorkingDirectory $work `
+            -ArgumentList '-X utf8 -m pytest -q -rs --tb=short -p no:cacheprovider tests/test_sandbox_windows.py' `
+            -RedirectStandardOutput "$work\out.txt" -RedirectStandardError "$work\err.txt"
+          "== without administrator rights", (Get-Content "$work\out.txt", "$work\err.txt") | Add-Content -Encoding utf8 result.txt
+      - name: Result
+        shell: bash
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          tail -n 60 result.txt
           # The log can't be read by everybody: the end of it as an annotation
           python - <<'PY'
           text = open("result.txt", encoding="utf-8", errors="replace").read()[-30000:]
