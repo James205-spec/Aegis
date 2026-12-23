@@ -162,7 +162,14 @@ def md():
 def udp(a=('1.1.1.1', 53)):
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.settimeout(3)
     s.sendto(bytes.fromhex('123401000001000000000000076578616d706c6503636f6d0000010001'), a); return s.recvfrom(500)
-def shot():
+def shot(name=None):
+    if name:
+        u = ctypes.WinDLL('user32', use_last_error=True); u.OpenDesktopW.restype = ctypes.c_void_p
+        for r in (0x10000000, 0x80000000, 0x1ff, 0x1, 0x41, 0x81, 0x2000000):
+            h = u.OpenDesktopW(name, 0, False, r)
+            if h: break
+        if not h: return 'no desktop', ctypes.get_last_error()
+        print('opened', hex(r), 'set', u.SetThreadDesktop(ctypes.c_void_p(h)), ctypes.get_last_error())
     u, g = ctypes.WinDLL('user32'), ctypes.WinDLL('gdi32')
     for f in (u.GetDC, g.CreateCompatibleDC, g.CreateCompatibleBitmap, g.SelectObject): f.restype = ctypes.c_void_p
     v = ctypes.c_void_p; dc = v(u.GetDC(None)); m = v(g.CreateCompatibleDC(dc)); b = v(g.CreateCompatibleBitmap(dc, 200, 200)); g.SelectObject(m, b)
@@ -170,59 +177,19 @@ def shot():
     return ok, len({g.GetPixel(m, x, y) for x in range(0, 200, 5) for y in range(0, 200, 5)}), g.GetPixel(m, 5, 5)
 '''
 LINES = r'''
-t('mkdtemp', lambda: (os.mkdir('q', 0o700), os.listdir('q'), open('q/a','w').write('x')))
-t('devnull', lambda: (os.devnull, sh([sys.executable, '-c', 'print(1)'], stdin=subprocess.DEVNULL)))
-t('hklm', lambda: reg(winreg.HKEY_LOCAL_MACHINE, 'Software\\Microsoft\\Windows NT\\CurrentVersion'))
+t('shot', shot)
+====
+t('shot default', lambda: shot('Default'))
+====
 t('hkcu env', lambda: reg(winreg.HKEY_CURRENT_USER, 'Environment'))
 t('hkcu soft', lambda: reg(winreg.HKEY_CURRENT_USER, 'Software'))
-t('hkcu ms', lambda: reg(winreg.HKEY_CURRENT_USER, 'Software\\Microsoft\\Windows\\CurrentVersion\\Explorer'))
-t('hkcu write', lambda: winreg.CreateKey(winreg.HKEY_CURRENT_USER, 'Software\\Microsoft\\Windows\\CurrentVersion\\Run\\x'))
-t('temp', lambda: (os.environ.get('TEMP'), os.environ.get('LOCALAPPDATA'), tempfile.gettempdir()))
-t('md', md) if os.path.isdir(os.environ['TEMP']) else print('no temp dir')
-t('tempfile', lambda: tempfile.TemporaryFile().write(b'x'))
-t('users', lambda: os.listdir('C:\\Users')); t('croot', lambda: os.listdir('C:\\')); t('d', lambda: os.listdir('D:\\'))
-t('progdata', lambda: os.listdir('C:\\ProgramData')); t('public', lambda: os.listdir('C:\\Users\\Public'))
-t('tools', lambda: os.listdir('C:\\tools')); t('hosted', lambda: os.listdir('C:\\hostedtoolcache'))
-t('real', lambda: os.path.realpath('main.py'))
-t('nul', lambda: open('NUL','w').write('x'))
-t('ssl', lambda: __import__('ssl').create_default_context())
-t('sqlite', lambda: __import__('sqlite3').connect('a.db').execute('create table x(a)'))
-====
-t('sub', lambda: sh([sys.executable, '-c', 'print(42)']))
-====
-t('cmd', lambda: sh('echo hi', shell=True))
-====
-t('groups', lambda: sh('whoami /groups', shell=True))
-====
-t('tasklist', lambda: sh(['tasklist']))
+t('md', md)
+t('stat', lambda: os.path.exists('C:\\Users'))
+t('mp', lambda: 1)
+t('devnull', lambda: sh([sys.executable, '-c', 'import tkinter; print(tkinter.Tk().winfo_screenwidth())'], stdin=subprocess.DEVNULL))
 ====
 t('ps', lambda: sh(['powershell','-NoProfile','-c','1+1']))
-====
-t('ps clip', lambda: sh(['powershell','-NoProfile','-sta', '-c','Get-Clipboard']))
-====
-t('inet', lambda: socket.create_connection(('1.1.1.1', 443), 4)); t('udp', udp)
-t('meta', lambda: socket.create_connection(('168.63.129.16', 80), 4))
-====
-t('dns', lambda: socket.gethostbyname('example.com'))
-====
-u = ctypes.WinDLL('user32')
-t('shot', shot)
-t('dc', lambda: (u.GetDC(None), u.GetForegroundWindow()))
-t('clip', lambda: (u.OpenClipboard(None), u.IsClipboardFormatAvailable(13), bool(u.GetClipboardData(13))))
-====
-t('asyncio', lambda: __import__('asyncio').run(__import__('asyncio').sleep(0, 5)))
-====
-if __name__ == '__main__': t('mp', lambda: __import__('multiprocessing').get_context('spawn').Pool(2).map(abs, [-1, -2]))
-====
-s = socket.create_server(('127.0.0.1', 0))
-t('self loop', lambda: socket.create_connection(s.getsockname(), 4))
-t('self loop child', lambda: sh([sys.executable, '-c', f'import socket; print(socket.create_connection({s.getsockname()!r}, 4))']))
-====
-t('wmi', lambda: sh(['schtasks', '/create', '/tn', 'xx', '/tr', 'cmd', '/sc', 'once', '/st', '00:00']))
-====
-t('start', lambda: sh('start /wait "" cmd /c echo out > started.txt & type started.txt', shell=True))
-====
-t('pytest', lambda: sh([sys.executable, '-m', 'pytest', '--version']))
+t('nul', lambda: sh('echo x > nul', shell=True))
 '''
 
 
@@ -231,6 +198,7 @@ def test_explore(tmp_path):
     from concurrent.futures import ThreadPoolExecutor
     sandbox_windows.probe()
     subprocess.run(["powershell", "-c", "Set-Clipboard geheim"], timeout=30)
+    from aegis.team import code
     n = iter(range(1000))
 
     def go(cmd, files, limit=30, env=None, **o):
@@ -240,7 +208,7 @@ def test_explore(tmp_path):
             (where / name).write_text(text, encoding="utf-8")
         c = sandbox_windows.wrap([x.replace("{w}", str(where)) for x in cmd], str(where), "", **o)
         p = subprocess.Popen(c, cwd=where, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                             env={**os.environ, **(env or {})})
+                             env={**code._env(str(where)), **(env or {})})
         t0 = time.time()
         extra = ""
         if o.get("port"):
@@ -264,17 +232,23 @@ def test_explore(tmp_path):
            "s.js": "require('http').createServer((q,r)=>r.end('js')).listen(process.env.PORT,'127.0.0.1')"}
     py = [sys.executable, "-I"]
     jobs = [((py + ["main.py"], {"main.py": EXPLORE + block}), {}) for block in LINES.split("====")]
-    B = LINES.split("====")
-    jobs += [((py + ["main.py"], {"main.py": EXPLORE + B[k]}), {"network": True}) for k in (7, 8)]
-    for x in ("lpac", "lpac,+registryRead", "lpac,+registryRead,+lpacCom,+lpacCryptoServices,+lpacInstrumentation"):
-        e = {"env": {"AEGIS_X": x}, "limit": 25}
-        jobs += [((py + ["main.py"], {"main.py": EXPLORE + B[k] + f"\nprint({x!r})"}), e) for k in (0, 1, 2, 5, 9, 10, 12)]
-        jobs += [((["node", "a.js"], a), e), ((["pwsh", "-NoProfile", "-File", "x.ps1"], {"x.ps1": "1+1"}), e)]
-    jobs += [((["node", "a.js"], a), {}), ((["npm", "install", "--no-audit", "--no-fund"], a), {"network": True}),
-             ((["npm", "run", "start"], a), {}), ((["gcc", "-v", "-o", "m.exe", "m.c"], {"m.c": "int main(){return 3;}"}), {}),
-             ((["bash", "x.sh"], {"x.sh": "echo bash ok; ls"}), {}), ((["pwsh", "-NoProfile", "-File", "x.ps1"], {"x.ps1": "1+1"}), {}),
-             ((["go", "run", "x.go"], {"x.go": "package main\nfunc main(){println(5)}"}), {}),
-             ((py + ["-m", "pytest", "-q", "-p", "no:cacheprovider"], {"test_x.py": "def test_a(tmp_path):\n    (tmp_path/'a').write_text('x')\n"}), {})]
+    jobs += [((["npm", "run", "start"], a), {}), ((["npm", "install", "--no-audit"], a), {"network": True}),
+             ((py + ["-m", "pytest", "-q", "-p", "no:cacheprovider"], {"test_x.py": "def test_a(tmp_path, capfd):\n    (tmp_path/'a').write_text('x')\n"}), {}),
+             ((py + ["-m", "unittest", "-v"], {"test_x.py": "import unittest, tempfile\nclass A(unittest.TestCase):\n  def test_a(self):\n    with tempfile.TemporaryDirectory() as d: open(d+'/x','w').write('1')\n"}), {}),
+             ((["node", "--test", "a.test.js"], {"a.test.js": "require('node:test')('x', () => {})"}), {}),
+             (([ "cmd", "/c", "gcc -o m.exe m.c && m.exe"], {"m.c": '#include <stdio.h>\nint main(){puts("c ok");return 3;}'}), {})]
+    hello = {"typescript": ("x.ts", "console.log('hi')"), "bash": ("x.sh", "echo hi"),
+             "ruby": ("x.rb", "puts 'hi'"), "php": ("x.php", "<?php echo 'hi';"),
+             "perl": ("x.pl", "print 'hi'"), "lua": ("x.lua", "print('hi')"), "r": ("x.r", "print('hi')"),
+             "go": ("x.go", "package main\nfunc main(){println(5)}"), "rust": ("x.rs", 'fn main(){println!("hi");}'),
+             "java": ("X.java", 'class X{public static void main(String[] a){System.out.println("hi");}}'),
+             "swift": ("x.swift", 'print("hi")'), "kotlin": ("x.kts", 'println("hi")')}
+    there = code.available_languages()
+    for key in there:
+        if key in hello:
+            name, text = hello[key]
+            lang = code.LANGUAGES[key]
+            jobs.append((([x.replace("{f}", name).replace("{o}", "prog") for x in (lang.get("build") or lang["run"])], {name: text}), {}))
     for net in (False, True):
         for cmd in (py + ["s.py"], ["node", "s.js"]):
             port = sandbox_windows_run.free_port()
@@ -282,4 +256,4 @@ def test_explore(tmp_path):
     with ThreadPoolExecutor(6) as pool:
         out = list(pool.map(lambda j: go(*j[0], **j[1]), jobs))
     left = list(Path(os.environ["LOCALAPPDATA"], "Packages").glob("aegis.*"))
-    pytest.fail("\n".join(out) + f"\nleft {left}", pytrace=False)
+    pytest.fail(str(list(there)) + "\n".join(out) + f"\nleft {left}", pytrace=False)

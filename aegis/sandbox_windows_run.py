@@ -28,6 +28,11 @@ INHERIT = 3  # files and folders below
 ALL_PACKAGES = "S-1-15-2-1"
 INTERNET = "S-1-15-3-1"  # the capability internetClient: out to the internet, neither the home network nor this computer
 CONTAINERS = "aegis.run."  # names of the containers: this and a number made from the folder
+# Need things no container gets (names of their own for shared memory, the device NUL)
+IMPOSSIBLE = {
+    "bash": "Bash läuft in der Abschottung von Windows nicht. Schreibe das Skript in Python oder PowerShell.",
+    "go": "Go übersetzt in der Abschottung von Windows nicht. Nimm Python, JavaScript oder C.",
+}
 PROGRAMS = "aegisPrograms"  # own capability: whoever has it may read the folders of the language runtimes
 
 
@@ -78,6 +83,10 @@ class JobLimits(ctypes.Structure):  # JOBOBJECT_EXTENDED_LIMIT_INFORMATION
                 ("job_memory", ctypes.c_size_t), ("peak_process", ctypes.c_size_t), ("peak_job", ctypes.c_size_t)]
 
 
+class SecurityAttributes(ctypes.Structure):
+    _fields_ = [("size", wintypes.DWORD), ("descriptor", ctypes.c_void_p), ("inherit", wintypes.BOOL)]
+
+
 class Trustee(ctypes.Structure):
     _fields_ = [("multiple", ctypes.c_void_p), ("operation", ctypes.c_int), ("form", ctypes.c_int),
                 ("type", ctypes.c_int), ("name", ctypes.c_void_p)]
@@ -117,6 +126,12 @@ if os.name == "nt":
     userenv.GetAppContainerFolderPath.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(ctypes.c_wchar_p)]
     kernel32.OpenJobObjectW.restype = wintypes.HANDLE
     kernel32.OpenJobObjectW.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.LPCWSTR]
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    user32.CreateDesktopW.restype = wintypes.HANDLE
+    user32.CreateDesktopW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR, ctypes.c_void_p, wintypes.DWORD,
+                                      wintypes.DWORD, ctypes.c_void_p]
+    advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW.argtypes = [
+        wintypes.LPCWSTR, wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p), ctypes.c_void_p]
     advapi32.FreeSid.argtypes = [ctypes.c_void_p]
     advapi32.ConvertStringSidToSidW.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(ctypes.c_void_p)]
     advapi32.GetNamedSecurityInfoW.argtypes = [wintypes.LPCWSTR, ctypes.c_int, wintypes.DWORD, ctypes.c_void_p,
@@ -129,7 +144,8 @@ if os.name == "nt":
     advapi32.ConvertSecurityDescriptorToStringSecurityDescriptorW.argtypes = [
         ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD, ctypes.POINTER(wintypes.LPWSTR), ctypes.c_void_p]
 
-FILE_OBJECT, DACL = 1, 4
+FILE_OBJECT, REGISTRY_KEY, DACL = 1, 4, 4
+GRANT, DENY = 1, 3
 
 
 def in_use(name: str) -> bool:
@@ -155,10 +171,10 @@ def _to_sid(text: str) -> ctypes.c_void_p:
     return sid
 
 
-def permissions(path: str) -> str:
+def permissions(path: str, kind: int = FILE_OBJECT) -> str:
     """Who may do what with a file or folder, in the notation of Windows (SDDL)."""
     dacl, descriptor, text = ctypes.c_void_p(), ctypes.c_void_p(), wintypes.LPWSTR()
-    _status(advapi32.GetNamedSecurityInfoW(path, FILE_OBJECT, DACL, None, None, ctypes.byref(dacl), None,
+    _status(advapi32.GetNamedSecurityInfoW(path, kind, DACL, None, None, ctypes.byref(dacl), None,
                                            ctypes.byref(descriptor)))
     try:
         _check(advapi32.ConvertSecurityDescriptorToStringSecurityDescriptorW(descriptor, 1, DACL, ctypes.byref(text), None))
@@ -169,20 +185,32 @@ def permissions(path: str) -> str:
         kernel32.LocalFree(descriptor)
 
 
-def grant(path: str, sid: str, rights: int) -> None:
-    """Adds one entry to the permissions of a folder and everything in it; the existing ones stay."""
+def grant(path: str, sid: str, rights: int, kind: int = FILE_OBJECT, mode: int = GRANT) -> None:
+    """Adds one entry to the permissions of a folder (or registry key) and everything in it; the existing ones stay."""
     dacl, descriptor, changed = ctypes.c_void_p(), ctypes.c_void_p(), ctypes.c_void_p()
-    _status(advapi32.GetNamedSecurityInfoW(path, FILE_OBJECT, DACL, None, None, ctypes.byref(dacl), None,
+    _status(advapi32.GetNamedSecurityInfoW(path, kind, DACL, None, None, ctypes.byref(dacl), None,
                                            ctypes.byref(descriptor)))
     owner = _to_sid(sid)
     try:
-        entry = ExplicitAccess(rights, 1, INHERIT if os.path.isdir(path) else 0, Trustee(None, 0, 0, 0, owner))
+        entry = ExplicitAccess(rights, mode, INHERIT if kind != FILE_OBJECT or os.path.isdir(path) else 0, Trustee(None, 0, 0, 0, owner))
         _status(advapi32.SetEntriesInAclW(1, ctypes.byref(entry), dacl, ctypes.byref(changed)))
-        _status(advapi32.SetNamedSecurityInfoW(path, FILE_OBJECT, DACL, None, None, changed, None))
+        _status(advapi32.SetNamedSecurityInfoW(path, kind, DACL, None, None, changed, None))
     finally:
         for pointer in (owner, changed, descriptor):
             if pointer:
                 kernel32.LocalFree(pointer)
+
+
+def own_desktop(name: str, sid: str) -> int:
+    """An invisible desktop for the program: on the one of the user it could take pictures of the screen. The label (low
+    integrity) is the level every container runs at."""
+    descriptor = ctypes.c_void_p()
+    _check(advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW(
+        f"D:(A;;GA;;;OW)(A;;GA;;;{sid})S:(ML;;NW;;;LW)", 1, ctypes.byref(descriptor), None))
+    attributes = SecurityAttributes(ctypes.sizeof(SecurityAttributes), descriptor, False)
+    desktop = user32.CreateDesktopW(name, None, None, 0, 0x10000000, ctypes.byref(attributes))
+    _check(desktop)
+    return desktop
 
 
 class Container:
@@ -210,9 +238,9 @@ class Container:
         if sid not in permissions(folder):
             grant(folder, sid, MODIFY)
         self.sid = _to_sid(sid)
-        self.x = os.environ.get("AEGIS_X", "").split(",")
-        names = [capability_sid(PROGRAMS), *(capability_sid(n[1:]) for n in self.x if n.startswith("+")), *([INTERNET] if spec["network"] else [])]
+        names = [capability_sid(PROGRAMS), *([INTERNET] if spec["network"] else [])]
         self.sids = [_to_sid(name) for name in names]
+        self.desktop = own_desktop(self.name, sid)
         self.entries = (SidAndAttributes * len(names))(*(SidAndAttributes(sid, 4) for sid in self.sids))
         self.capabilities = SecurityCapabilities(self.sid, self.entries, len(names), 0)
         limits = JobLimits()
@@ -229,8 +257,6 @@ class Container:
         handles = (wintypes.HANDLE * len(streams))(*streams)
         jobs = (wintypes.HANDLE * 1)(self.job)
         wanted = [(0x20009, self.capabilities), (0x2000D, jobs)] + ([(0x20002, handles)] if streams else [])
-        if "lpac" in self.x:
-            wanted.append((0x2000F, wintypes.DWORD(1)))
         size = ctypes.c_size_t()
         kernel32.InitializeProcThreadAttributeList(None, len(wanted), 0, ctypes.byref(size))
         attributes = ctypes.create_string_buffer(size.value)
@@ -238,7 +264,7 @@ class Container:
         for key, value in wanted:
             _check(kernel32.UpdateProcThreadAttribute(attributes, 0, key, ctypes.byref(value), ctypes.sizeof(value),
                                                       None, None))
-        info = StartupInfo(cb=ctypes.sizeof(StartupInfo), flags=0x100, stdin=stdin, stdout=stdout, stderr=stderr,
+        info = StartupInfo(cb=ctypes.sizeof(StartupInfo), flags=0x100, desktop=self.name, stdin=stdin, stdout=stdout, stderr=stderr,
                            attributes=ctypes.cast(attributes, ctypes.c_void_p))
         process = ProcessInfo()
         line = ctypes.create_unicode_buffer(subprocess.list2cmdline(cmd))
@@ -354,6 +380,10 @@ def complain(text: str) -> None:
 def main(argv: list[str]) -> int:
     try:
         spec, cmd = json.loads(argv[0]), console_python(argv[1:])
+        reason = IMPOSSIBLE.get(os.path.splitext(os.path.basename(cmd[0]))[0].lower())
+        if reason:
+            complain(reason)
+            return 126
         found = shutil.which(cmd[0])
         if not found:
             complain(f"Programm „{cmd[0]}“ nicht gefunden.")

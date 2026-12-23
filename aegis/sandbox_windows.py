@@ -39,6 +39,7 @@ LAUNCHER = Path(launcher.__file__)
 MEMORY = 3 * 1024 ** 3   # of a program with everything it starts
 PROCESSES = 200
 PROBE_SECONDS = 60
+ENVIRONMENT = "CURRENT_USER\\Environment"
 
 # Runs in the container and tries to get out. Prints which of the attacks worked.
 PROBE = """
@@ -103,9 +104,22 @@ def _readable(folder: str) -> bool:
         return False
 
 
+@lru_cache(maxsize=1)
+def _hide_environment() -> None:
+    """Containers may read most settings of the account in the registry. The environment variables there often hold
+    access keys of other programs: this key gets one lasting entry that keeps containers of Ægis out."""
+    sid = launcher.capability_sid(launcher.PROGRAMS)
+    try:
+        if sid not in launcher.permissions(ENVIRONMENT, launcher.REGISTRY_KEY):
+            launcher.grant(ENVIRONMENT, sid, 0xF003F, launcher.REGISTRY_KEY, launcher.DENY)
+    except OSError as exc:
+        log.warning("Programs in the sandbox can read the environment variables of the account: %s", exc)
+
+
 def _command(cmd: list[str], folder: str, data_dir: str, programs: tuple[str, ...], network: bool,
              port: int | None) -> list[str]:
     sweep()
+    _hide_environment()
     for path in _runtimes((cmd[0], *programs), data_dir):
         if not _inside(path, folder):
             _readable(path)

@@ -117,25 +117,30 @@ SERVER = ("import os, socket\nfrom http.server import BaseHTTPRequestHandler, HT
           "class H(BaseHTTPRequestHandler):\n"
           "    def do_GET(self):\n"
           "        text = probe(lambda: open('DATA/master.key').read()) + ' ' + \\\n"
-          "            probe(lambda: socket.create_connection(('127.0.0.1', int(os.environ['PORT'])), 2))\n"
+          "            probe(lambda: socket.create_connection(('127.0.0.1', OUTSIDE), 2))\n"
           "        self.send_response(200); self.end_headers(); self.wfile.write(text.encode())\n"
           "HTTPServer(('127.0.0.1', int(os.environ['PORT'])), H).serve_forever()\n")
 
 
 @needs_sandbox
 def test_test_server_of_an_employee_listens_but_sees_nothing(admin, core, employee):
+    import socket
+
     (core.config.data_dir / "master.key").write_text("master-geheim")
     client = admin  # the process belongs to the event loop of this client: sign in there as the employee
     assert client.post("/api/auth/login", json={k: EMPLOYEE[k] for k in ("email", "password")}).json()["role"] == "mitarbeiter"
     project = client.post("/api/team/projekte", json={"name": "Server"}).json()
     workspace = code.workspace_for_project(project["id"])
-    code.write(core, workspace, "server.py", SERVER.replace("DATA", core.config.data_dir.as_posix()))
+    outside = socket.create_server(("127.0.0.1", 0))
+    code.write(core, workspace, "server.py", SERVER.replace("DATA", core.config.data_dir.as_posix())
+               .replace("OUTSIDE", str(outside.getsockname()[1])))
     started = client.post(f"/api/team/projekte/{project['id']}/live/start").json()
     try:
         assert started["running"], started
         assert client.get(started["url"]).text == "zu zu"
     finally:
         client.post(f"/api/team/projekte/{project['id']}/live/stop")
+        outside.close()
     code.write(core, workspace, "package.json", '{"scripts": {"start": "node x.js"}, "dependencies": {"x": "1"}}')
     refused = client.post(f"/api/team/projekte/{project['id']}/live/start")
     assert refused.status_code >= 400 and "npm install" in refused.json()["detail"]
