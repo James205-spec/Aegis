@@ -6,7 +6,7 @@ import secrets
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from .. import attempts, einrichtung, farbwelt, navigation, sprache
+from .. import attempts, einrichtung, farbwelt, navigation, sprache, winter
 from ..core import Core, public_user
 from ..db import now
 from ..deps import COOKIE, client_ip, current_user, get_core, optional_user
@@ -88,6 +88,7 @@ def status(core: Core = Depends(get_core), user: dict | None = Depends(optional_
         "features": navigation.features(core, user),
         "farbwelt": farbwelt.get(core, user) if user else farbwelt.DEFAULT,
         "sprache": sprache.get(core, user) if user else sprache.AUTO,
+        "winter": winter.status(core, user),
     }
 
 

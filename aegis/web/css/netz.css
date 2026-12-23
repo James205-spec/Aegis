@@ -64,7 +64,7 @@
 @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) .nz-stage { --accent: var(--nz-accent); --accent-ink: #061021; } }
 .nz-graph { position: absolute; inset: 0; outline: none; border-radius: inherit; }
 .nz-graph:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
-.nz-canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; -webkit-user-select: none; user-select: none; }
+.nz-canvas { position: relative; display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; -webkit-user-select: none; user-select: none; }
 .nz-canvas.over { cursor: pointer; }
 .nz-canvas.grabbing { cursor: grabbing; }
 .nz-mark { flex: none; display: block; }

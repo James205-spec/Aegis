@@ -9,7 +9,7 @@ import asyncio
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel
 
-from .. import adresse3d, dashboard, farbwelt, progress, search, sprache, usage
+from .. import adresse3d, dashboard, farbwelt, progress, search, sprache, usage, winter
 from ..core import Core
 from ..deps import current_user, get_core, require
 
@@ -112,6 +112,20 @@ def farbwelt_put(body: FarbweltBody, user: dict = Depends(current_user), core: C
     except farbwelt.FarbweltError as exc:
         raise HTTPException(400, str(exc)) from exc
     return farbwelt.listing(core, user)
+
+
+# --- Winter look (aegis/winter.py) ----------------------------------------------------------------------------------
+class WinterBody(BaseModel):
+    mode: str
+
+
+@router.put("/winter")
+def winter_put(body: WinterBody, user: dict = Depends(current_user), core: Core = Depends(get_core)):
+    try:
+        winter.set_mode(core, user, body.mode)
+    except winter.WinterError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return winter.status(core, user)
 
 
 # --- Interface language (aegis/sprache.py, nightly list L1) --------------------------------------------------------

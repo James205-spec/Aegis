@@ -9,6 +9,8 @@ import { fileURLToPath } from 'node:url';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const REPO_SHOTS = resolve(dirname(fileURLToPath(import.meta.url)), '../docs/screenshots');
+// The winter look comes by itself in December; pictures and colour checks are the same all year round without it
+process.env.AEGIS_WINTER ??= 'aus';
 const SHOTS = process.env.AEGIS_E2E_SHOTS || '';
 const SCALE = Number(process.env.AEGIS_E2E_SCALE) || 0;
 const { inEnglish } = process.env.AEGIS_E2E_ENGLISH ? await import('./lib-english.mjs') : {};

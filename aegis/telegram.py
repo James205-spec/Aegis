@@ -787,6 +787,18 @@ class TelegramBot:
                     return
                 await self.send_text(chat_id, sprache.as_text(sprache.listing(self.core, user)), False)
                 return
+            if argument.lower().startswith("winter"):  # winter look (0.161.0)
+                from . import winter
+
+                wish = argument.split(None, 1)[1].strip() if " " in argument else ""
+                try:
+                    if wish:
+                        winter.set_mode(self.core, user, wish)
+                except winter.WinterError as exc:
+                    await self.send_text(chat_id, str(exc), False)
+                    return
+                await self.send_text(chat_id, winter.as_text(self.core, user), False)
+                return
             if argument.lower().startswith("adresse"):
                 from . import adresse3d
 

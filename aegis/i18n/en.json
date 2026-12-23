@@ -4955,5 +4955,13 @@
   "Entpackt ist das Archiv größer als {project_max_total_bytes_} MB.": "Unpacked, the archive is larger than {project_max_total_bytes_} MB.",
   "Das ZIP-Archiv ist beschädigt oder mit einem Passwort geschützt.": "The ZIP archive is damaged or protected with a password.",
   "Zu groß – so viel nimmt Ægis nur nach der Anmeldung an.": "Too large – Ægis only accepts this much after signing in.",
-  "Die Anfrage ist zu groß.": "The request is too large."
+  "Die Anfrage ist zu groß.": "The request is too large.",
+  "„{text}“ gibt es beim Winter-Design nicht. Möglich: an, ohne Schnee oder aus.": "The winter look has no “{text}”. Possible: on, no snow or off.",
+  "Winter-Design mit Schneefall": "Winter look with snowfall",
+  "Winter-Design nur mit Farben, ohne Schnee": "Winter look with colors only, no snow",
+  "Winter-Design ausgeschaltet": "Winter look switched off",
+  "Es läuft gerade, vom {span}.": "It is running right now, {span}.",
+  "Es kommt von selbst, vom {span}.": "It comes by itself, {span}.",
+  "{first_day}. bis {last_day}. Dezember {last_year}": "December {first_day} to {last_day}, {last_year}",
+  "Ändern: „/startseite winter an“, „/startseite winter ohne schnee“ oder „/startseite winter aus“.": "Change it: “/startseite winter an”, “/startseite winter ohne schnee” or “/startseite winter aus”."
 }

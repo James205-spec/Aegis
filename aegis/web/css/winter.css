@@ -1,0 +1,41 @@
+/* Winter look (js/winter.js sets data-winter during the period, data-schnee while it snows). Only the colours that a colour
+   world sets too, so everything drawn with variables follows. The doubled selectors win over the colour world. */
+:root[data-winter][data-farbwelt] {
+  --accent: #9fdcff; --accent-ink: #05182a; --grad: linear-gradient(135deg, #4cc2ea 0%, #2f86d2 50%, #3b57b8 100%);
+  --blob-1: #1f74cf; --blob-2: #3a86c4; --blob-3: #c99335; --series-1: #46a9e0; --series-7: #8ea6f0;
+}
+:root[data-winter][data-farbwelt][data-theme="light"] {
+  --accent: #0d5c8f; --accent-ink: #fff; --grad: linear-gradient(135deg, #1f93c9 0%, #2070b8 50%, #30489f 100%);
+  --blob-1: #9ad6fb; --blob-2: #c9dcff; --blob-3: #ffdf9c; --series-1: #2183bd; --series-7: #5a72cf;
+}
+@media (prefers-color-scheme: light) {
+  :root[data-winter][data-farbwelt]:not([data-theme="dark"]) {
+    --accent: #0d5c8f; --accent-ink: #fff; --grad: linear-gradient(135deg, #1f93c9 0%, #2070b8 50%, #30489f 100%);
+    --blob-1: #9ad6fb; --blob-2: #c9dcff; --blob-3: #ffdf9c; --series-1: #2183bd; --series-7: #5a72cf;
+  }
+}
+:root[data-winter][data-farbwelt]:not([data-kontrast]) { --grad-text: linear-gradient(135deg, #17759f 0%, #1f66ad 50%, #30489f 100%); }
+
+:root { --flocke: #fff; }
+:root[data-theme="light"] { --flocke: #86bde8; }
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) { --flocke: #86bde8; } }
+
+.schnee { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.aurora > .schnee { z-index: 1; }  /* in front of the lights and the vignette, behind everything else */
+
+/* No background blur while something moves behind it (docs/ui-performance.md); what floats is covered instead */
+:root[data-schnee] :is(.glass, .sidebar, .appbar, .tabbar, .start.editing .sg-bar, .wg-addr-row) { -webkit-backdrop-filter: none; backdrop-filter: none; }
+:root[data-schnee] :is(.appbar, .tabbar, .wg-addr-row) { background-color: var(--chart-surface); }
+:root[data-schnee] .glass:is(.save-bar, .jump-nav, .settings-nav, .studio, .mi-side, .map-label, .hint-map-label, .rail, .floating) { background-color: var(--glass-solid); }
+
+/* A small hat for the orb in the sidebar and on the sign-in page */
+:root[data-winter] .brand .orb { overflow: visible; }
+:root[data-winter] :is(.brand, .auth-brand) .orb::after {
+  content: ""; position: absolute; left: 34%; top: -27%; width: 78%; height: 62%; transform: rotate(14deg); pointer-events: none;
+  background: url("/static/img/winter-hat.svg") center / contain no-repeat;
+}
+
+/* Profile → Display → colour world */
+.winter-row { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--border); }
+.winter-row h4 { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: 15px; }
+.winter-tools { margin-top: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }

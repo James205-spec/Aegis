@@ -613,6 +613,8 @@ class Core:
         columns = {row["name"] for row in self.db.q("PRAGMA table_info(ui_prefs)")}
         if columns and "sprache" not in columns:  # Interface language per user (0.91.0, nightly list L1)
             self.db.x("ALTER TABLE ui_prefs ADD COLUMN sprache TEXT NOT NULL DEFAULT ''")
+        if columns and "winter" not in columns:  # Winter look (0.161.0)
+            self.db.x("ALTER TABLE ui_prefs ADD COLUMN winter TEXT NOT NULL DEFAULT 'an'")
         columns = {row["name"] for row in self.db.q("PRAGMA table_info(netz_kanten)")}
         if columns and "quelle" not in columns:  # Knowledge graph from WhatsApp chats (0.158.0)
             self.db.x("ALTER TABLE netz_kanten ADD COLUMN quelle TEXT NOT NULL DEFAULT ''")

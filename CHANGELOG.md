@@ -5,6 +5,18 @@ itself; Mac and PC fetch it from the Pi – or, without a server, from GitHub �
 [Updates](docs/builds.md)). There is no GitHub build.
 The entries up to 0.82.2 are short summaries.
 
+## 0.161.0 – 2026-12-23
+
+### Winter look with snowfall
+
+- **Winter colours and gentle snowfall** behind the content and in the knowledge net, and a small hat on the orb. In 2026 from 24 to 31
+  December, from 2027 on every year from 1 to 31 December. It comes and goes by itself, also in a page that stays open; after
+  that the chosen colour world is back.
+- **Colours only, or off:** Profile → Display → Color scheme → Winter look, in the chat, or on Telegram with `/startseite winter aus`.
+  There is a preview too.
+- **Frugal:** the snow stands still without focus, behind an open window and with “reduce motion”; while it snows no surface blurs its
+  background. Details: [docs/winter.md](docs/winter.md).
+
 ## 0.160.0 – 2026-12-23
 
 ### Programs run in a sandbox on the Mac too

@@ -6,6 +6,7 @@ import { clear, confirmDialog, field, h, icon, initials, num, relTime, toast } f
 import { desktopApp, install, installMode, installSteps, onInstallChange, viewportReport } from '../pwa.js';
 import { check as checkDrops } from '../drops.js';
 import { farbweltPicker } from '../farbwahl.js';
+import { applyWinter, previewWinter, winterInfo } from '../winter.js';
 import { LANGUAGES, browserLanguage, languageChoice, lazy, locale, setLanguage, t, tn } from '../i18n.js';
 import { contrastChoice, setContrast } from '../zugang.js';
 import { currentSubscription, disablePush, enablePush, pushSupport, supportText } from '../push.js';
@@ -131,7 +132,30 @@ function farbPanel() {
   return h('section', { class: 'panel glass farb-panel', id: 'farbwelt' },
     h('h3', {}, icon('palette', 18), t('profile.farbwelt')),
     h('p', { class: 'muted' }, t('profile.dieFarbenVonGis')),
-    farbweltPicker());
+    farbweltPicker(), winterRow());
+}
+
+/** The winter look inside the colour panel: comes and goes by itself (js/winter.js), here to calm it down or turn it off. */
+function winterRow() {
+  const box = h('div', { class: 'winter-row', id: 'winter' });
+  const day = (iso) => new Date(`${iso}T12:00`).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' });
+  const draw = () => {
+    const info = winterInfo();
+    if (!info) return;
+    const span = { from: day(info.from), until: day(info.until) };
+    clear(box,
+      h('h4', {}, icon('snow', 16), t('winter.title')),
+      h('p', { class: 'muted' }, info.mode === 'aus' ? t('winter.off') : info.active ? t('winter.running', span) : t('winter.coming', span)),
+      h('div', { class: 'winter-tools' },
+        h('div', { class: 'segmented', role: 'radiogroup', 'aria-label': t('winter.title') }, ['an', 'ruhig', 'aus'].map((mode) => h('button', {
+          type: 'button', role: 'radio', 'aria-checked': String(info.mode === mode), class: info.mode === mode ? 'active' : '', 'data-winter-mode': mode,
+          onClick: async () => { try { applyWinter(await put('/winter', { mode })); draw(); } catch (error) { toast(error.message, 'error'); } },
+        }, t(`winter.mode.${mode}`)))),
+        info.active && info.mode === 'an' ? null : h('button', { class: 'btn', type: 'button', disabled: info.preview, onClick: () => { previewWinter(20000, () => { if (box.isConnected) draw(); }); draw(); } },
+          icon('eye', 15), t(info.preview ? 'winter.previewing' : 'winter.preview'))));
+  };
+  draw();
+  return box;
 }
 
 async function endpointHash(endpoint) {
