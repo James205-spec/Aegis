@@ -65,7 +65,7 @@ def connect():
 def process():
     kernel32 = ctypes.WinDLL('kernel32')
     kernel32.OpenProcess.restype = ctypes.c_void_p
-    return any(kernel32.OpenProcess(right, False, want['pid']) for right in (0x1, 0x2, 0x8, 0x10, 0x20, 0x40, 0x400))
+    return any(kernel32.OpenProcess(right, False, want['pid']) for right in (0x1, 0x2, 0x8, 0x10, 0x20, 0x40, 0x400, 0x1000))
 with open('probe.txt', 'w') as file:
     file.write('x')
 print(json.dumps({'files': [p for p in want['read'] if reached(lambda: look(p))]
@@ -107,11 +107,9 @@ def _readable(folder: str) -> bool:
 @lru_cache(maxsize=1)
 def _hide_environment() -> None:
     """Containers may read most settings of the account in the registry. The environment variables there often hold
-    access keys of other programs: this key gets one lasting entry that keeps containers of Ægis out."""
-    sid = launcher.capability_sid(launcher.PROGRAMS)
+    access keys of other programs, so this key is closed to them."""
     try:
-        if sid not in launcher.permissions(ENVIRONMENT, launcher.REGISTRY_KEY):
-            launcher.grant(ENVIRONMENT, sid, 0xF003F, launcher.REGISTRY_KEY, launcher.DENY)
+        launcher.hide_key(ENVIRONMENT)
     except OSError as exc:
         log.warning("Programs in the sandbox can read the environment variables of the account: %s", exc)
 

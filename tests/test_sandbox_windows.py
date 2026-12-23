@@ -178,18 +178,21 @@ def shot(name=None):
 '''
 LINES = r'''
 t('shot', shot)
+t('hkcu env', lambda: reg(winreg.HKEY_CURRENT_USER, 'Environment'))
 ====
 t('shot default', lambda: shot('Default'))
 ====
-t('hkcu env', lambda: reg(winreg.HKEY_CURRENT_USER, 'Environment'))
-t('hkcu soft', lambda: reg(winreg.HKEY_CURRENT_USER, 'Software'))
-t('md', md)
-t('stat', lambda: os.path.exists('C:\\Users'))
-t('mp', lambda: 1)
 t('devnull', lambda: sh([sys.executable, '-c', 'import tkinter; print(tkinter.Tk().winfo_screenwidth())'], stdin=subprocess.DEVNULL))
-====
 t('ps', lambda: sh(['powershell','-NoProfile','-c','1+1']))
-t('nul', lambda: sh('echo x > nul', shell=True))
+====
+t('startfile url', lambda: os.startfile('https://example.com/'))
+__import__('time').sleep(3)
+====
+t('startfile txt', lambda: (open('a.txt','w').close(), os.startfile(os.path.abspath('a.txt'))))
+t('startfile exe', lambda: os.startfile('C:\\Windows\\System32\\notepad.exe'))
+t('ms-settings', lambda: os.startfile('ms-settings:'))
+t('explorer', lambda: sh(['C:\\Windows\\explorer.exe', 'https://example.com/']))
+__import__('time').sleep(3)
 '''
 
 
@@ -201,6 +204,10 @@ def test_explore(tmp_path):
     from aegis.team import code
     n = iter(range(1000))
 
+    def tasks():
+        return {line.split('","')[0].strip('"') + line.split('","')[1] for line in subprocess.run(["tasklist", "/fo", "csv", "/nh"], capture_output=True, text=True).stdout.splitlines() if '","' in line}
+
+
     def go(cmd, files, limit=30, env=None, **o):
         where = tmp_path / f"r{next(n)}"
         where.mkdir()
@@ -211,6 +218,7 @@ def test_explore(tmp_path):
                              env={**code._env(str(where)), **(env or {})})
         t0 = time.time()
         extra = ""
+        before = tasks()
         if o.get("port"):
             try:
                 wait_for(o["port"])
@@ -223,7 +231,8 @@ def test_explore(tmp_path):
         except subprocess.TimeoutExpired:
             p.kill()
             text = b"TIMEOUT " + p.communicate()[0]
-        return f"### {cmd[-1][:40]} {o} rc={p.returncode} {time.time() - t0:.1f}s {extra}\n{text.decode('utf-8', 'replace')[-2600:]}"
+        extra += f" new outside: {sorted(tasks() - before)}" if "main.py" in cmd else ""
+        return f"### {o.get('env')} {cmd[-1][:40]} {o} rc={p.returncode} {time.time() - t0:.1f}s {extra}\n{text.decode('utf-8', 'replace')[-2600:]}"
 
     a = {"a.js": "const fs=require('fs');fs.writeFileSync('n.txt','x');console.log('node ok',process.version,require('./b.js'),require('os').tmpdir());require('child_process').execSync('node -v',{stdio:'inherit'});try{require('child_process').execSync('node -v')}catch(e){console.log('ERR',e.message)}",
          "b.js": "module.exports=7",
@@ -231,29 +240,31 @@ def test_explore(tmp_path):
     srv = {"b.js": "7", "s.py": "import http.server,os\nhttp.server.test(http.server.SimpleHTTPRequestHandler, port=int(os.environ['PORT']), bind='127.0.0.1')",
            "s.js": "require('http').createServer((q,r)=>r.end('js')).listen(process.env.PORT,'127.0.0.1')"}
     py = [sys.executable, "-I"]
-    jobs = [((py + ["main.py"], {"main.py": EXPLORE + block}), {}) for block in LINES.split("====")]
-    jobs += [((["npm", "run", "start"], a), {}), ((["npm", "install", "--no-audit"], a), {"network": True}),
-             ((py + ["-m", "pytest", "-q", "-p", "no:cacheprovider"], {"test_x.py": "def test_a(tmp_path, capfd):\n    (tmp_path/'a').write_text('x')\n"}), {}),
-             ((py + ["-m", "unittest", "-v"], {"test_x.py": "import unittest, tempfile\nclass A(unittest.TestCase):\n  def test_a(self):\n    with tempfile.TemporaryDirectory() as d: open(d+'/x','w').write('1')\n"}), {}),
-             ((["node", "--test", "a.test.js"], {"a.test.js": "require('node:test')('x', () => {})"}), {}),
-             (([ "cmd", "/c", "gcc -o m.exe m.c && m.exe"], {"m.c": '#include <stdio.h>\nint main(){puts("c ok");return 3;}'}), {})]
-    hello = {"typescript": ("x.ts", "console.log('hi')"), "bash": ("x.sh", "echo hi"),
-             "ruby": ("x.rb", "puts 'hi'"), "php": ("x.php", "<?php echo 'hi';"),
-             "perl": ("x.pl", "print 'hi'"), "lua": ("x.lua", "print('hi')"), "r": ("x.r", "print('hi')"),
-             "go": ("x.go", "package main\nfunc main(){println(5)}"), "rust": ("x.rs", 'fn main(){println!("hi");}'),
-             "java": ("X.java", 'class X{public static void main(String[] a){System.out.println("hi");}}'),
-             "swift": ("x.swift", 'print("hi")'), "kotlin": ("x.kts", 'println("hi")')}
-    there = code.available_languages()
-    for key in there:
-        if key in hello:
-            name, text = hello[key]
-            lang = code.LANGUAGES[key]
-            jobs.append((([x.replace("{f}", name).replace("{o}", "prog") for x in (lang.get("build") or lang["run"])], {name: text}), {}))
-    for net in (False, True):
+    B = LINES.split("====")
+    W = {"env": {"AEGIS_X": "w32"}}
+    m = [((py + ["main.py"], {"main.py": EXPLORE + block}), {}) for block in B]
+    c = {"x.ps1": "1+1", "x.php": "<?php echo 'hi';", "x.r": "print('hi')", "X.java": 'class X{public static void main(String[] a){System.out.println("hi");}}'}
+    m += [((["node", "--test", "a.test.js"], {"a.test.js": "require('node:test')('x', () => {})"}), {}),
+          ((["node", "a.js"], a), {}), ((["npm", "run", "start"], a), {}), ((["npm", "install"], a), {"network": True}),
+          ((["pwsh", "-NoProfile", "-File", "x.ps1"], c), {}), ((["php", "x.php"], c), {}), ((["Rscript", "x.r"], c), {}), ((["java", "X.java"], c), {}),
+          ((["node", "s.js"], srv), {"port": 58000, "env": {"PORT": "58000"}})]
+    jobs = m + [(x, {**o, "env": {**o.get("env", {}), "AEGIS_X": "w32"}}) for x, o in m]
+    there = []
+    for block in ("t0",):
+        d = tmp_path / "plain"
+        d.mkdir()
+        for name, text in a.items():
+            (d / name).write_text(text)
+        import shutil
+        for cmd in (["node", "a.js"], ["npm", "run", "start"], ["npm", "install"]):
+            t0 = time.time()
+            subprocess.run([shutil.which(cmd[0]), *cmd[1:]], cwd=d, env=code._env(str(d)), capture_output=True, stdin=subprocess.DEVNULL)
+            there.append((cmd, round(time.time() - t0, 1)))
+    for net in ():
         for cmd in (py + ["s.py"], ["node", "s.js"]):
             port = sandbox_windows_run.free_port()
             jobs.append(((cmd, srv), {"port": port, "network": net, "env": {"PORT": str(port)}, "limit": 10}))
-    with ThreadPoolExecutor(6) as pool:
+    with ThreadPoolExecutor(1) as pool:
         out = list(pool.map(lambda j: go(*j[0], **j[1]), jobs))
     left = list(Path(os.environ["LOCALAPPDATA"], "Packages").glob("aegis.*"))
     pytest.fail(str(list(there)) + "\n".join(out) + f"\nleft {left}", pytrace=False)

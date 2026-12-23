@@ -132,6 +132,7 @@ if os.name == "nt":
                                       wintypes.DWORD, ctypes.c_void_p]
     advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW.argtypes = [
         wintypes.LPCWSTR, wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p), ctypes.c_void_p]
+    advapi32.GetSecurityDescriptorSacl.argtypes = [ctypes.c_void_p] * 4
     advapi32.FreeSid.argtypes = [ctypes.c_void_p]
     advapi32.ConvertStringSidToSidW.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(ctypes.c_void_p)]
     advapi32.GetNamedSecurityInfoW.argtypes = [wintypes.LPCWSTR, ctypes.c_int, wintypes.DWORD, ctypes.c_void_p,
@@ -144,8 +145,7 @@ if os.name == "nt":
     advapi32.ConvertSecurityDescriptorToStringSecurityDescriptorW.argtypes = [
         ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD, ctypes.POINTER(wintypes.LPWSTR), ctypes.c_void_p]
 
-FILE_OBJECT, REGISTRY_KEY, DACL = 1, 4, 4
-GRANT, DENY = 1, 3
+FILE_OBJECT, REGISTRY_KEY, DACL, LABEL = 1, 4, 4, 0x10
 
 
 def in_use(name: str) -> bool:
@@ -171,11 +171,10 @@ def _to_sid(text: str) -> ctypes.c_void_p:
     return sid
 
 
-def permissions(path: str, kind: int = FILE_OBJECT) -> str:
+def permissions(path: str) -> str:
     """Who may do what with a file or folder, in the notation of Windows (SDDL)."""
-    dacl, descriptor, text = ctypes.c_void_p(), ctypes.c_void_p(), wintypes.LPWSTR()
-    _status(advapi32.GetNamedSecurityInfoW(path, kind, DACL, None, None, ctypes.byref(dacl), None,
-                                           ctypes.byref(descriptor)))
+    descriptor, text = ctypes.c_void_p(), wintypes.LPWSTR()
+    _status(advapi32.GetNamedSecurityInfoW(path, FILE_OBJECT, DACL, None, None, None, None, ctypes.byref(descriptor)))
     try:
         _check(advapi32.ConvertSecurityDescriptorToStringSecurityDescriptorW(descriptor, 1, DACL, ctypes.byref(text), None))
         value = text.value or ""
@@ -185,28 +184,45 @@ def permissions(path: str, kind: int = FILE_OBJECT) -> str:
         kernel32.LocalFree(descriptor)
 
 
-def grant(path: str, sid: str, rights: int, kind: int = FILE_OBJECT, mode: int = GRANT) -> None:
-    """Adds one entry to the permissions of a folder (or registry key) and everything in it; the existing ones stay."""
+def grant(path: str, sid: str, rights: int) -> None:
+    """Adds one entry to the permissions of a folder and everything in it; the existing ones stay."""
     dacl, descriptor, changed = ctypes.c_void_p(), ctypes.c_void_p(), ctypes.c_void_p()
-    _status(advapi32.GetNamedSecurityInfoW(path, kind, DACL, None, None, ctypes.byref(dacl), None,
+    _status(advapi32.GetNamedSecurityInfoW(path, FILE_OBJECT, DACL, None, None, ctypes.byref(dacl), None,
                                            ctypes.byref(descriptor)))
     owner = _to_sid(sid)
     try:
-        entry = ExplicitAccess(rights, mode, INHERIT if kind != FILE_OBJECT or os.path.isdir(path) else 0, Trustee(None, 0, 0, 0, owner))
+        entry = ExplicitAccess(rights, 1, INHERIT if os.path.isdir(path) else 0, Trustee(None, 0, 0, 0, owner))
         _status(advapi32.SetEntriesInAclW(1, ctypes.byref(entry), dacl, ctypes.byref(changed)))
-        _status(advapi32.SetNamedSecurityInfoW(path, kind, DACL, None, None, changed, None))
+        _status(advapi32.SetNamedSecurityInfoW(path, FILE_OBJECT, DACL, None, None, changed, None))
     finally:
         for pointer in (owner, changed, descriptor):
             if pointer:
                 kernel32.LocalFree(pointer)
 
 
+def _descriptor(text: str) -> ctypes.c_void_p:
+    descriptor = ctypes.c_void_p()
+    _check(advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW(text, 1, ctypes.byref(descriptor), None))
+    return descriptor
+
+
+def hide_key(key: str) -> None:
+    """Closes a registry key to everything that runs at a lower level than normal programs, as every container does.
+    Such a label is separate from the permissions: who else may use the key stays as it is."""
+    descriptor = _descriptor("S:(ML;CI;NRNWNX;;;ME)")
+    try:
+        present, label, default = wintypes.BOOL(), ctypes.c_void_p(), wintypes.BOOL()
+        _check(advapi32.GetSecurityDescriptorSacl(descriptor, ctypes.byref(present), ctypes.byref(label),
+                                                  ctypes.byref(default)))
+        _status(advapi32.SetNamedSecurityInfoW(key, REGISTRY_KEY, LABEL, None, None, None, label))
+    finally:
+        kernel32.LocalFree(descriptor)
+
+
 def own_desktop(name: str, sid: str) -> int:
     """An invisible desktop for the program: on the one of the user it could take pictures of the screen. The label (low
     integrity) is the level every container runs at."""
-    descriptor = ctypes.c_void_p()
-    _check(advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW(
-        f"D:(A;;GA;;;OW)(A;;GA;;;{sid})S:(ML;;NW;;;LW)", 1, ctypes.byref(descriptor), None))
+    descriptor = _descriptor(f"D:(A;;GA;;;OW)(A;;GA;;;{sid})S:(ML;;NW;;;LW)")
     attributes = SecurityAttributes(ctypes.sizeof(SecurityAttributes), descriptor, False)
     desktop = user32.CreateDesktopW(name, None, None, 0, 0x10000000, ctypes.byref(attributes))
     _check(desktop)
@@ -257,6 +273,8 @@ class Container:
         handles = (wintypes.HANDLE * len(streams))(*streams)
         jobs = (wintypes.HANDLE * 1)(self.job)
         wanted = [(0x20009, self.capabilities), (0x2000D, jobs)] + ([(0x20002, handles)] if streams else [])
+        if os.environ.get("AEGIS_X") == "w32":
+            wanted.append((0x20007, ctypes.c_uint64(1 << 28)))
         size = ctypes.c_size_t()
         kernel32.InitializeProcThreadAttributeList(None, len(wanted), 0, ctypes.byref(size))
         attributes = ctypes.create_string_buffer(size.value)
@@ -367,6 +385,8 @@ def with_shim(cmd: list[str]) -> list[str]:
     of the user) stay; the environment is a clean one anyway."""
     if os.path.basename(cmd[0]).lower() == "python.exe" and cmd[1:2] == ["-I"]:
         return [cmd[0], "-s", "-P", *cmd[2:]]
+    if os.path.basename(cmd[0]).lower() == "node.exe" and "--test" in cmd:  # else one more Node per file, read by pipe
+        return [cmd[0], "--experimental-test-isolation=none", *cmd[1:]]
     return cmd
 
 
@@ -406,6 +426,8 @@ def main(argv: list[str]) -> int:
     kernel32.WaitForSingleObject(process, 0xFFFFFFFF)
     code = wintypes.DWORD()
     kernel32.GetExitCodeProcess(process, ctypes.byref(code))
+    if code.value >= 0xC0000000:
+        complain(f"Das Programm ist abgestürzt ({code.value:#x}). Manche Programme vertragen die Abschottung von Windows nicht.")
     container.end(code.value)
     kernel32.ExitProcess(code.value)  # exit codes like 0xC0000005 are too big for sys.exit
     return 0
