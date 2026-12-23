@@ -247,7 +247,7 @@ def _projects(core: "Core", user: dict) -> list[dict]:
         if tests:
             parts.append(f"Tests {tests.get('bestanden', 0)}/{tests.get('bestanden', 0) + tests.get('fehlgeschlagen', 0)} grün")
         if open_q:
-            parts.append(f"{open_q} offene Frage{'n' if open_q > 1 else ''}")
+            parts.append(f"{open_q} offene Fragen" if open_q > 1 else "1 offene Frage")
         if live.running(row["id"]):
             parts.append("Localhost läuft")
         percent = None

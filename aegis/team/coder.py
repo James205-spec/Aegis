@@ -25,6 +25,7 @@ import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from .. import servertext
 from ..db import now
 from ..agent.bausteine import BLOCKS, block
 from . import code
@@ -425,8 +426,8 @@ async def _check_tests(svc: "TeamService", row: dict, workspace: str) -> dict | 
 def _tests_line(result: dict | None) -> str:
     if not result:
         return ""
-    status = "alle grün" if result["ok"] else f"{result['fehlgeschlagen']} fehlgeschlagen"
-    return f"{result['bestanden']} bestanden, {status}"
+    return f"{result['bestanden']} bestanden, alle grün" if result["ok"] else \
+        f"{result['bestanden']} bestanden, {result['fehlgeschlagen']} fehlgeschlagen"
 
 
 def _failing_output(result: dict | None) -> str:
@@ -527,7 +528,7 @@ async def run_rounds(svc: "TeamService", row: dict, user: dict, conv_id: str, pr
                  else "Selbstkontrolle: nichts mehr zu ändern.")
             break
         idle += 1
-        note(f"{label}: nichts geändert.")
+        note(f"{label}: " + "nichts geändert.")
         if idle >= 2:
             break
 
@@ -553,7 +554,8 @@ async def run_rounds(svc: "TeamService", row: dict, user: dict, conv_id: str, pr
             return result(aborted=True, tests=tests)
         if report is not None and not report["meta"].get("error"):
             message, answer_text = report, report.get("content") or ""
-    answer = verified_report(core, workspace, answer_text, total, history, tests)
+    with servertext.using(servertext.user_language(core, user)):  # the note on a wrong report reads like the report
+        answer = verified_report(core, workspace, answer_text, total, history, tests)
     return {"message": message, "ok": True, "answer": answer, "rounds": history, "diff": total, "tests": tests,
             "aborted": False, "early": stop == "abschliessen"}
 
@@ -599,7 +601,7 @@ def _mismatch(core, workspace: str, answer: str, total: dict, tests: dict | None
               p.rsplit("/", 1)[-1] not in names][:6]
     problems = []
     if ghosts:
-        problems.append("es gibt keine Datei " + ", ".join(ghosts))
+        problems.append(f"es gibt keine Datei {', '.join(ghosts)}")
     claim = re.search(r"(\d+)\s+(?:Tests?|Testfälle)\b[^.\n]{0,30}?(?:grün|bestanden|erfolgreich|ok)", answer or "",
                       re.I)
     if claim:
@@ -609,8 +611,9 @@ def _mismatch(core, workspace: str, answer: str, total: dict, tests: dict | None
                             "es gibt gar keine Tests")
     if not problems:
         return ""
-    return ("**Hinweis von Ægis:** Kais Bericht stimmt nicht ganz – " + "; ".join(problems) + ". Maßgeblich sind "
-            "„Dateien“ und „Von Ægis nachgeprüft“ unten.")
+    shown = "; ".join(servertext.translate(problem) for problem in problems)
+    return servertext.translate(f"**Hinweis von Ægis:** Kais Bericht stimmt nicht ganz – {shown}. Maßgeblich sind "
+                                "„Dateien“ und „Von Ægis nachgeprüft“ unten.")
 
 
 def add_steps(core, message: dict | None, saved: list[dict]) -> None:

@@ -5,6 +5,19 @@ itself; Mac and PC fetch it from the Pi – or, without a server, from GitHub �
 [Updates](docs/builds.md)). There is no GitHub build.
 The entries up to 0.82.2 are short summaries.
 
+## 0.163.1 – 2026-12-23
+
+### The AI team speaks English all the way through
+
+- With the app set to English, parts of the AI team were still German: the lines on what a team member is doing, the number of failed
+  tests on the project page, tool names in the work report, whole sections of a case file and labels in its PDF. They are English
+  now, also in case files that already exist. A PDF that was made earlier stays as it is.
+- **What people and models wrote stays untouched:** only the text Ægis adds itself is translated (`aegis/team/case_text.py`).
+- Case file summaries, the message in the chat, the notebook title and a new project's `PROJEKT.md` are written in the language of
+  the account.
+- Numbers in charts and reports follow the language (34.78 % instead of 34,78 %).
+- **Fixed:** the bar for a lost connection showed a technical key instead of its text, in German too.
+
 ## 0.163.0 – 2026-12-23
 
 ### Christmas: advent calendar, gift ideas, greetings

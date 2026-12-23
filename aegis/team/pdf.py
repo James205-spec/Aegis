@@ -19,6 +19,7 @@ from reportlab.platypus import Spacer
 from ..reports import design as D
 from ..reports.design import Paragraph  # translates fixed texts for English reports
 from ..reports.design import NAVY, S, ReportDoc, Sections, data_table, markdown_flowables
+from . import case_text
 from .service import KINDS, OSINT_KIND
 
 
@@ -40,6 +41,7 @@ def akte_pdf(akte: dict, agent: dict, cases: list[dict], deep: dict | None, task
     from . import pdf_work as W
 
     avatars, agents = avatars or {}, agents or {}
+    akte = {**akte, "data": {**akte["data"], "work": case_text.work(akte["data"].get("work") or {})}}
     work = akte["data"].get("work") or {}
     is_work = task["kind"] not in OSINT_KIND
 
@@ -47,7 +49,7 @@ def akte_pdf(akte: dict, agent: dict, cases: list[dict], deep: dict | None, task
     sources = [s["n"] for c in cases for s in (c.get("result") or {}).get("sources") or [] if isinstance(s.get("n"), int)]
     D.begin_document(sources)
     buffer = io.BytesIO()
-    created = dt.datetime.now().strftime("%d.%m.%Y %H:%M")
+    created = D.date(dt.datetime.now().timestamp())
     who = agent["name"] + (f", {agent['role']}" if agent.get("role") else "")
     kind_label = KINDS.get(task["kind"], task["kind"])
     minutes = stats.get("minutes", 0)
@@ -120,8 +122,8 @@ def akte_pdf(akte: dict, agent: dict, cases: list[dict], deep: dict | None, task
             story += markdown_flowables(answer)
     if work and (is_work or work.get("colleagues")):
         story += W.work_story(akte, agent, task, sec, avatars, agents)
-    steps = [line[2:] for line in akte["markdown"].split("## Arbeitsweise")[-1].split("\n")
-             if line.startswith("- ")] if "## Arbeitsweise" in akte["markdown"] else []
+    steps = [line[2:] for line in case_text.in_language("## Arbeitsweise" + akte["markdown"].split("## Arbeitsweise")[-1])
+             .split("\n") if line.startswith("- ")] if "## Arbeitsweise" in akte["markdown"] else []
     if steps:
         story += sec.head("Arbeitsweise", f"Wie {agent['name']} vorgegangen ist")
         story += [data_table(["Zeit", "Schritt"], [s.split(" – ", 1) if " – " in s else ["", s] for s in steps],

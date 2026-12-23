@@ -18,6 +18,7 @@ from ..reports import design as D
 from ..reports.design import Paragraph  # translates fixed texts for English reports
 from ..reports.charts import bars, shares
 from ..reports.design import CONTENT_W, INK_2, INK_3, LINE, NAVY, S, SEVERITY_COLOR, hexof
+from . import case_text
 
 OK = colors.HexColor("#1baf7a")
 BAD = SEVERITY_COLOR["hoch"]
@@ -120,7 +121,7 @@ class TeamFlow(Flowable):
         if label:
             c.setFillColor(INK_2)
             c.setFont(D.SANS, 6.4)
-            c.drawCentredString((x1 + x2) / 2, (y1 + y2) / 2 + 1.6 * mm, label)
+            c.drawCentredString((x1 + x2) / 2, (y1 + y2) / 2 + 1.6 * mm, D.tr(label))
         c.restoreState()
 
     def draw(self):
@@ -235,7 +236,8 @@ def work_story(akte: dict, agent: dict, task: dict, sec: D.Sections, avatars: di
                         colWidths=[CONTENT_W * 0.66, CONTENT_W * 0.34] if ring else [CONTENT_W])
             row.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LEFTPADDING", (0, 0), (-1, -1), 0),
                                      ("ALIGN", (-1, 0), (-1, 0), "CENTER")]))
-            story += [D.figure(row, "Welche Werkzeuge wie oft" + (" · Anteil grüner Tests" if ring else ""))]
+            story += [D.figure(row, "Welche Werkzeuge wie oft · Anteil grüner Tests" if ring else
+                               "Welche Werkzeuge wie oft")]
         rows, number = [], 0
         for s in steps[:120]:
             if s.get("kind") == "note":
@@ -255,8 +257,8 @@ def work_story(akte: dict, agent: dict, task: dict, sec: D.Sections, avatars: di
         runs = tests.get("laeufe") or []
         if runs:
             story += [D.data_table(["Testart", "Ergebnis", "Bestanden", "Fehlgeschlagen", "Dauer"],
-                                   [[r.get("art", ""), Paragraph(_status_mark(r.get("ok")) + (" grün" if r.get("ok")
-                                                                                            else " rot"), S["small"]),
+                                   [[r.get("art", ""), Paragraph(f'{_status_mark(r.get("ok"))} {D.tr("grün" if r.get("ok") else "rot")}',
+                                               S["small"]),
                                      str(r.get("bestanden", 0)), str(r.get("fehlgeschlagen", 0)),
                                      f"{r.get('sekunden', 0)} s"] for r in runs], [34, 16, 16, 18, 16])]
 
@@ -295,8 +297,8 @@ def _colleague_card(col: dict, agent: dict, avatars: dict[str, bytes], agents: d
                               _agent_color(info.get("avatar"))),
                    [Paragraph(f'<font name="{D.SERIF_MED}" size="12" color="{hexof(NAVY)}">{D.t(col.get("agent", ""))}'
                               f'</font>', S["body"]),
-                    Paragraph(D.t((col.get("role") or info.get("role") or "") + f" · angefunkt von "
-                                  f"{col.get('by') or agent['name']}"), S["small"])],
+                    Paragraph(D.t(D.tr(col.get("role") or info.get("role") or "") + " · "
+                                  + D.tr(f"angefunkt von {col.get('by') or agent['name']}")), S["small"])],
                    Paragraph(D.chip("geliefert" if ok else "nicht geklappt" if col.get("status") == "fehler"
                                     else "arbeitet", color), S["small"])]],
                  colWidths=[16 * mm, CONTENT_W - 16 * mm - 36 * mm, 36 * mm])
@@ -313,7 +315,7 @@ def _colleague_card(col: dict, agent: dict, avatars: dict[str, bytes], agents: d
     elif col.get("error"):
         body += [Spacer(1, 2 * mm), D.p(f"Nicht geklappt: {col['error']}", "muted")]
     if col.get("files"):
-        body += [Spacer(1, 1.5 * mm), Paragraph(f'<font color="{hexof(INK_3)}">Dateien:</font> '
+        body += [Spacer(1, 1.5 * mm), Paragraph(f'<font color="{hexof(INK_3)}">{D.tr("Dateien")}:</font> '
                                                 + ", ".join(f'<font name="{D.MONO}">{D.t(f)}</font>'
                                                             for f in col["files"][:12]), S["small"])]
     card = Table([[body]], colWidths=[CONTENT_W])
@@ -391,6 +393,7 @@ def kpis(akte: dict) -> list:
 
 
 def result_markdown(akte: dict) -> str:
-    return _drop_sections(akte.get("markdown") or "", ("Kurzfazit", "Auftrag", "Zusammenarbeit", "Arbeitsschritte",
-                                                       "Tests", "Rückfragen", "Arbeitsweise", "Dateien im Projekt"))
+    return case_text.in_language(_drop_sections(akte.get("markdown") or "", (
+        "Kurzfazit", "Auftrag", "Zusammenarbeit", "Arbeitsschritte", "Tests", "Rückfragen", "Arbeitsweise",
+        "Dateien im Projekt")))
 

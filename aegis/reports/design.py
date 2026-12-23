@@ -519,7 +519,7 @@ class ReportDoc(BaseDocTemplate):
         c.drawString(MARGIN_L + 8 * mm, PAGE_H - 20.6 * mm, "Ægis")
         c.setFillColor(INK_3)
         c.setFont(SANS, 7.6)
-        c.drawString(MARGIN_L + 23 * mm, PAGE_H - 20.4 * mm, "Recherche und Analyse")
+        c.drawString(MARGIN_L + 23 * mm, PAGE_H - 20.4 * mm, tr("Recherche und Analyse"))
         if self.classification:  # Einstufung als gerahmtes Etikett oben rechts
             text = tr(self.classification).upper()
             w = pdfmetrics.stringWidth(text, SANS_SEMI, 7.4) + 7 * mm

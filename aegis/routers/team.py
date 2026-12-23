@@ -9,7 +9,7 @@ from pydantic import BaseModel
 
 from ..core import Core
 from ..deps import current_user, get_core
-from ..team import code, mission
+from ..team import case_text, code, mission
 from ..team.service import NOTE_KINDS, TeamError, team
 
 router = APIRouter(prefix="/api/team", tags=["team"])
@@ -194,7 +194,7 @@ def list_notes(agent_id: str, art: str = "", q: str = "", user: dict = Depends(c
         raise _fail(exc) from exc
     if agent.get("kb_id") and core.kb.get(agent["kb_id"]) and not core.kb.can_access(user, core.kb.get(agent["kb_id"])):
         raise HTTPException(403, "Kein Zugriff auf das Notizbuch dieses Mitarbeiters.")
-    notes = svc.notes(agent, kind=art, query=q)
+    notes = [{**n, "text": case_text.in_language(n["text"])} for n in svc.notes(agent, kind=art, query=q)]
     counts = {kind: 0 for kind in (*NOTE_KINDS, "akte", "dokument")}
     for note in svc.notes(agent, limit=500):
         counts[note["kind"]] = counts.get(note["kind"], 0) + 1

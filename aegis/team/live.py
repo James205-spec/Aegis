@@ -251,7 +251,7 @@ async def start(core: "Core", project: dict) -> dict:
     if not await _wait_port(server):
         await asyncio.sleep(0.3)
         code_ = server.proc.returncode
-        server.error = ("Der Server hat sich beendet" + (f" (Rückgabewert {code_})" if code_ is not None else "")
+        server.error = (f"Der Server hat sich beendet (Rückgabewert {code_})"
                         if code_ is not None else f"Der Server hört nach {int(START_WAIT)} Sekunden nicht auf "
                         f"Port {server.port} – liest er die Umgebungsvariable PORT?")
         await stop(project["id"], keep=True)

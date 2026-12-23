@@ -133,12 +133,15 @@ export function setBadge(count) {
 
 // --- Verbindung ------------------------------------------------------------------------------
 let reachable = true;
+let offlineText = null;
 function syncConnection() {
-  document.documentElement.classList.toggle('offline', !navigator.onLine || !reachable);
+  const offline = !navigator.onLine || !reachable;
+  if (offline && offlineText) offlineText.textContent = t('pwa.offlineEsGehtWeiter'); // built before the language is loaded
+  document.documentElement.classList.toggle('offline', offline);
 }
 export function watchConnection() {
-  const bar = h('div', { class: 'offline-bar', role: 'status', 'aria-live': 'polite' }, icon('alert', 15),
-    h('span', {}, t('pwa.offlineEsGehtWeiter')));
+  offlineText = h('span', {});
+  const bar = h('div', { class: 'offline-bar', role: 'status', 'aria-live': 'polite' }, icon('alert', 15), offlineText);
   document.body.append(bar);
   window.addEventListener('online', syncConnection);
   window.addEventListener('offline', syncConnection);

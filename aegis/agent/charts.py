@@ -12,6 +12,8 @@ from dataclasses import dataclass, field
 from html import escape
 from pathlib import Path
 
+from .. import servertext
+
 FONT_DIR = Path(__file__).resolve().parent.parent / "assets" / "fonts"
 
 TYPES = {"balken": "Balken", "saeulen": "Säulen", "linie": "Linie", "anteile": "Anteile"}
@@ -44,19 +46,20 @@ class Scene:
 
 
 def fmt(value: float, unit: str = "") -> str:
-    """Zahl in deutscher Schreibweise, höchstens zwei Nachkommastellen."""
+    """Zahl in der Schreibweise der Sprache (1.234,5 oder 1,234.5), höchstens zwei Nachkommastellen."""
     rounded = round(float(value), 2)
     text = f"{rounded:,.2f}".rstrip("0").rstrip(".") if rounded != int(rounded) else f"{int(rounded):,}"
-    text = text.replace(",", " ").replace(".", ",").replace(" ", ".")
+    if servertext.LANG.get() == servertext.SOURCE:
+        text = text.replace(",", " ").replace(".", ",").replace(" ", ".")
     return f"{text} {unit}".strip() if unit else text
 
 
 def _compact(value: float) -> str:
     size = abs(value)
     if size >= 1_000_000:
-        return fmt(value / 1_000_000) + " Mio."
+        return fmt(value / 1_000_000) + servertext.translate(" Mio.")
     if size >= 10_000:
-        return fmt(value / 1000) + " Tsd."
+        return fmt(value / 1000) + servertext.translate(" Tsd.")
     return fmt(value)
 
 

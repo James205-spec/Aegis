@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 
+from .. import servertext
 from ..db import now
 from . import code
 from .service import TeamError, _json
@@ -208,8 +209,8 @@ def create(core: "Core", user: dict, name: str, description: str = "", agent_id:
     if folder:
         code.import_tree(core, workspace, folder)
     if not code.listing(core, workspace) or PROJECT_FILE not in {f["path"] for f in code.listing(core, workspace)}:
-        code.write(core, workspace, PROJECT_FILE, f"# {name}\n\n{(description or '').strip()}\n\n## Stand\n- Neu "
-                                                  "angelegt.\n\n## Ideen\n\n## Offene Punkte\n")
+        code.write(core, workspace, PROJECT_FILE, f"# {name}\n\n{(description or '').strip()}\n\n"
+                   + servertext.translate("## Stand\n- Neu angelegt.\n\n## Ideen\n\n## Offene Punkte\n"))
     core.audit("team_project", f"Projekt „{name}“ angelegt", user)
     return out(core, row(core, project_id))
 

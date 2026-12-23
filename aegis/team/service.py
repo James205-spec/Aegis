@@ -23,7 +23,8 @@ import time
 from typing import TYPE_CHECKING, Any
 
 from ..db import now
-from . import avatars
+from .. import servertext
+from . import avatars, case_text
 from .presets import KAI, OLD_VERA_AVATAR, OLD_VERA_INSTRUCTIONS, ROLES, VERA
 
 if TYPE_CHECKING:
@@ -926,8 +927,9 @@ class TeamService:
         out = {"id": row["id"], "agent_id": row["agent_id"], "kind": row["kind"], "kind_label": KINDS.get(row["kind"]),
                "target": row["target"], "instruction": row["instruction"], "purpose": row["purpose"],
                "note": row["note"], "budget_minutes": budget, "used_minutes": round(used, 1),
-               "status": row["status"], "status_label": STATUS.get(row["status"], row["status"]),
-               "phase": row["phase"], "phase_label": PHASES.get(row["phase"], row["phase"]),
+               "status": row["status"], "status_label": servertext.translate(STATUS.get(row["status"], row["status"])),
+               "phase": row["phase"],
+               "phase_label": servertext.translate(PHASES.get(row["phase"], row["phase"])),
                "round": row["round"], "watch_id": row["watch_id"], "akte_id": row["akte_id"],
                "channel": row["channel"], "error": row["error"], "created_at": row["created_at"],
                "started_at": started, "finished_at": row["finished_at"],
@@ -935,7 +937,7 @@ class TeamService:
                "stopping": bool(state.get("stop")) or bool(stop_row and row["status"] in ("wartet", "laeuft")),
                "stop_mode": (stop_row or {}).get("mode") or ("abschliessen" if state.get("stop") else ""),
                "case_ids": state.get("case_ids", []), "research_id": state.get("research_id", ""),
-               "steps": state.get("steps", [])[-12:], "approach": state.get("approach", ""),
+               "steps": [{**s, "text": case_text.step_text(s["text"])} for s in state.get("steps", [])[-12:]], "approach": state.get("approach", ""),
                "hints": state.get("hints", {}), "quick": bool(state.get("quick")), "parent_id": state.get("parent", ""),
                "project_id": state.get("project_id", ""), "auto": bool(state.get("auto")),
                "handoffs": state.get("handoffs", []), "workspace": state.get("workspace", "")}
@@ -1275,7 +1277,9 @@ class TeamService:
         if (data.get("code") or {}).get("preview"):  # gebautes HTML: Vorschau auch in der Übersicht
             out["preview_url"] = self._code_preview(data["code"])
         if full:
-            out.update(markdown=row["markdown"], data={k: v for k, v in data.items() if k != "keys"})
+            work = data.get("work") or {}
+            out.update(markdown=row["markdown"], body=case_text.body(row["markdown"], bool(work.get("steps"))),
+                       data={**{k: v for k, v in data.items() if k != "keys"}, "work": case_text.work(work)})
             info = data.get("code") or {}
             if info.get("workspace"):
                 from . import code

@@ -226,7 +226,7 @@ async function detailView(page, id) {
       button.disabled = false;
     }
     return h('section', { class: 'panel glass pj-tests' }, h('h3', {}, icon('check', 15), t('projects.tests')),
-      tests ? h('div', { class: `pj-test-sum ${tests.ok ? 'ok' : 'bad'}` }, h('b', {}, `${tests.bestanden}/${tests.bestanden + tests.fehlgeschlagen}`), h('span', {}, tests.ok ? t('projects.alleGruen') : `${tests.fehlgeschlagen} fehlgeschlagen`))
+      tests ? h('div', { class: `pj-test-sum ${tests.ok ? 'ok' : 'bad'}` }, h('b', {}, `${tests.bestanden}/${tests.bestanden + tests.fehlgeschlagen}`), h('span', {}, tests.ok ? t('projects.alleGruen') : t('projects.testsFailed', { n: tests.fehlgeschlagen })))
         : h('p', { class: 'muted small' }, p.tests.length ? t('projects.gefunden', { tests: p.tests.join(', ') }) : t('projects.nochKeineTestsKai')),
       out,
       p.tests.length ? h('button', { class: 'btn small', type: 'button', onClick: (e) => runTests(e.currentTarget) }, icon('play', 12), t('projects.testsAusfuehren')) : null);

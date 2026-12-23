@@ -12,6 +12,7 @@ from reportlab.lib import colors
 from reportlab.lib.units import mm
 from reportlab.pdfbase import pdfmetrics
 
+from .. import servertext
 from ..agent.charts import _nice_scale, fmt
 from .design import CONTENT_W, INK, INK_2, INK_3, LINE, LINE_2, SANS, SANS_MED, SERIES, WHITE, plain, shorten
 
@@ -26,9 +27,9 @@ def compact(value: float) -> str:
     """Achsen- und Wertebeschriftung ohne Einheit (die steht über der Achse)."""
     size = abs(value)
     if size >= 1_000_000:
-        text = fmt(value / 1_000_000) + " Mio."
+        text = fmt(value / 1_000_000) + servertext.translate(" Mio.")
     elif size >= 10_000:
-        text = fmt(value / 1000) + " Tsd."
+        text = fmt(value / 1000) + servertext.translate(" Tsd.")
     else:
         text = fmt(value)
     return text

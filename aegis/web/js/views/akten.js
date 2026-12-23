@@ -14,9 +14,6 @@ loadTeamPlusCss();
 
 const FILTERS = lazy(() => [['', t('files.alle')], ['person', t('files.personen')], ['firma', t('files.firmen')], ['domain', t('files.domains')], ['ip', t('files.ipAdressen')], ['frei', t('files.auftraege')], ['code', t('files.programme')], ['routine', t('files.routinen')]]);
 
-// Titel und Zeile darunter stehen schon im Kopf der Seite
-const withoutHead = (text) => (text || '').replace(/^# .*\n+(?:\*[^\n]*\*\n+)?/, '').replace(/^## Kurzfazit\n[\s\S]*?(?=\n## |$)/, '').trimStart();
-
 export async function renderAkten(main, parts, query) {
   const page = h('div', { class: 'page wide akten' });
   clear(main, page);
@@ -117,7 +114,7 @@ async function detailView(page, id) {
       akte.code ? codePanel(akte.code, { title: akte.title, by: akte.code.by }) : null,
       workReportPanel(data.work, { agent: akte.agent, agentsById }),
       h('div', { class: 'akte-layout' },
-        h('article', { class: 'akte-doc glass' }, h('div', { class: 'md', html: markdown(data.work?.steps?.length ? withoutHead(akte.markdown).replace(/\n?## Arbeitsschritte\n[\s\S]*?(?=\n## |$)/, '') : withoutHead(akte.markdown)) })),
+        h('article', { class: 'akte-doc glass' }, h('div', { class: 'md', html: markdown(akte.body || '') })),
         h('aside', { class: 'akte-side' },
           data.work?.colleagues?.length ? null : collabPanel(data.handoffs),
           akte.watch ? h('section', { class: 'panel glass' }, h('h3', {}, icon('eye', 15), t('files.imBlick')),

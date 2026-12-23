@@ -260,9 +260,8 @@ async def _osint(svc: "TeamService", row: dict) -> None:
             if svc.stopped(row["id"]):
                 return  # abgebrochen: keine Tiefenrecherche, keine Akte
             case = osint.get_case(core, case_id, None, deep=False)
-            svc.step(row["id"], f"Standardprüfung {case['kind_label']} "
-                                + ("vorzeitig beendet – der Teilstand zählt." if early else
-                                   f"fertig: {case['summary'] or case['status']}."))
+            svc.step(row["id"], f"Standardprüfung {case['kind_label']} vorzeitig beendet – der Teilstand zählt." if early
+                     else f"Standardprüfung {case['kind_label']} fertig: {case['summary'] or case['status']}.")
     deep_case = case_ids[0]
     if row["kind"] == "ip" and len(case_ids) == 1:
         deep_case = ""
@@ -449,7 +448,8 @@ def _args_text(name: str, args: dict) -> str:
     if name in ("code_datei_lesen", "code_datei_loeschen", "code_ausfuehren"):
         return str(args.get("pfad") or "")
     if name == "team_kollege":
-        return f"an {args.get('mitarbeiter', '')}: {' '.join(str(args.get('auftrag', '')).split())[:140]}"
+        whom = f"Auftrag an {args.get('mitarbeiter', '')}"
+        return f"{whom}: {' '.join(str(args.get('auftrag', '')).split())[:140]}"
     if name == "team_frage":
         return " ".join(str(args.get("frage", "")).split())[:160]
     for key in ("query", "frage", "suche", "url", "ziel", "titel", "name"):
@@ -519,7 +519,8 @@ async def delegate(svc: "TeamService", parent_id: str, colleague: dict, instruct
                                                  "instruction": instruction.split("\n\nDaten:\n")[0][:1500],
                                                  "ts": now(), "status": "laeuft" if wait else "wartet"})
         svc.save_state(parent_id, state=state)
-        svc.step(parent_id, f"{by} gibt an {colleague['name']} ab: {' '.join((what or instruction).split())[:120]}")
+        handover = f"{by} gibt an {colleague['name']} ab"
+        svc.step(parent_id, f"{handover}: {' '.join((what or instruction).split())[:120]}")
     if not wait:
         return {"task_id": child["id"], "status": "wartet", "agent": colleague["name"]}
     # gleich hier ausführen – der Takt soll den Teilauftrag nicht parallel starten
@@ -529,7 +530,8 @@ async def delegate(svc: "TeamService", parent_id: str, colleague: dict, instruct
         # Wer ihn ausführt (Mac/PC im Chat): der Pi rechnet ihn dann nicht noch einmal
         if svc.node():
             svc.update_state(child["id"], runner=svc.node())
-        svc.step(child["id"], f"{colleague['name']} übernimmt den Auftrag" + (f" von {by}." if by else "."))
+        svc.step(child["id"], f"{colleague['name']} übernimmt den Auftrag von {by}." if by else
+                 f"{colleague['name']} übernimmt den Auftrag.")
         try:
             await asyncio.wait_for(_free(svc, svc.task_row(child["id"])), timeout=minutes * 60 + 60)
         except asyncio.TimeoutError:
@@ -558,7 +560,8 @@ async def delegate(svc: "TeamService", parent_id: str, colleague: dict, instruct
                             answer=_strip_title(child_state.get("answer", ""))[:3000], error=done["error"] or "",
                             steps=len(child_state.get("work_log") or []))
         svc.save_state(parent_id, state=state)
-        svc.step(parent_id, f"{colleague['name']} ist fertig" + (f": {len(files)} Datei(en)" if files else "")
+        count = f"{len(files)} Datei(en)"
+        svc.step(parent_id, f"{colleague['name']} ist fertig" + (f": {count}" if files else "")
                  if done["status"] == "fertig" else
                  f"{colleague['name']} konnte nicht liefern: {done['error'] or done['status']}")
     return result
@@ -568,7 +571,7 @@ def _end_child(svc: "TeamService", child_id: str, by: str) -> None:
     if svc.core.db.val("SELECT status FROM team_tasks WHERE id = ?", (child_id,)) in ("wartet", "laeuft"):
         svc.core.db.x("UPDATE team_tasks SET status = 'abgebrochen', phase = '', finished_at = ? WHERE id = ?",
                       (now(), child_id))
-        svc.step(child_id, "Mit dem Auftrag" + (f" von {by}" if by else "") + " beendet.")
+        svc.step(child_id, f"Mit dem Auftrag von {by} beendet." if by else "Mit dem Auftrag beendet.")
 
 
 def coder_for(svc: "TeamService", exclude: str = "") -> dict | None:
@@ -776,6 +779,7 @@ def compose(svc: "TeamService", row: dict, agent: dict, cases: list[dict], deep:
             new_items: list[dict], state: dict, handoff: dict | None = None) -> dict:
     """Markdown der Akte plus Kennzahlen und Höhepunkte für Oberfläche und PDF."""
     kind_label = KINDS.get(row["kind"], row["kind"])
+    lang = servertext.user_language(svc.core, svc.core.user_by_id(row["user_id"]))  # the summary goes on as plain text
     subject = row["target"]
     stamp = dt.datetime.now().strftime("%d.%m.%Y %H:%M")
     used = round(((row["finished_at"] or now()) - (row["started_at"] or now())) / 60)
@@ -792,15 +796,17 @@ def compose(svc: "TeamService", row: dict, agent: dict, cases: list[dict], deep:
         if cases:
             first = cases[0]
             top = [i["text"] for i in sorted(items, key=lambda i: -i["weight"])[:2]]
-            fazit = (first.get("summary") or "Standardprüfung abgeschlossen.") + (
-                " Wichtigste Punkte: " + "; ".join(top) + "." if top else "")
+            fazit = first.get("summary") or servertext.translate("Standardprüfung abgeschlossen.", lang)
+            if top:
+                fazit += f" {servertext.translate('Wichtigste Punkte', lang)}: {'; '.join(top)}."
         elif state.get("answer"):
             fazit = re.sub(r"\s+", " ", _strip_title(state["answer"]))[:420]
         else:
-            fazit = "Keine verwertbaren Funde."
+            fazit = servertext.translate("Keine verwertbaren Funde.", lang)
     if row["round"] > 1:
-        fazit = (f"{len(new_items)} neue Funde seit der letzten Runde. " if new_items else
-                 "Seit der letzten Runde nichts Neues gefunden. ") + fazit
+        news = (f"{len(new_items)} neue Funde seit der letzten Runde." if new_items else
+                "Seit der letzten Runde nichts Neues gefunden.")
+        fazit = f"{servertext.translate(news, lang)} {fazit}"
     highlights_src = new_items or sorted(items, key=lambda i: -i["weight"])
     highlights = [i["text"] for i in highlights_src[:6]]
     counts = (deep or {}).get("counts") or {}
@@ -843,8 +849,8 @@ def compose(svc: "TeamService", row: dict, agent: dict, cases: list[dict], deep:
     work = work_summary(svc, row, state)
     if row["kind"] not in OSINT_KIND:
         req = work["requester"]
-        lines += ["## Auftrag", f"**Von {req['name']}" + (f" ({req['role']})" if req.get("role") else "") + ":** "
-                  + " ".join(req["text"].split())[:1200], ""]
+        who = f"**Von {req['name']} ({req['role']}):**" if req.get("role") else f"**Von {req['name']}:**"
+        lines += ["## Auftrag", who + " " + " ".join(req["text"].split())[:1200], ""]
     if state.get("answer"):
         answer = _strip_title(state["answer"])
         if row["kind"] not in OSINT_KIND:  # Kurzfazit steht schon oben
@@ -936,6 +942,7 @@ def _back_to_chat(svc: "TeamService", row: dict, agent: dict, akte: dict, akte_i
             "previews": previews, "akte": {"id": akte_id, "title": akte["title"]}, "team_result": True}
     text = (f"**{agent['name']}:** Fertig – {akte['summary']}\n\n[Zur Akte mit Arbeitsbericht und PDF](#/akten/{akte_id})"
             if row["status"] != "fehler" else f"**{agent['name']}:** Das hat leider nicht geklappt: {row['error']}")
+    text = servertext.translate(text, servertext.user_language(svc.core, svc.core.user_by_id(row["user_id"])))
     svc.core.db.x("INSERT INTO messages(conversation_id, role, content, meta, created_at) VALUES(?,?,?,?,?)",
                   (conv_id, "assistant", text, json.dumps(meta, ensure_ascii=False), now()))
     svc.core.db.x("UPDATE conversations SET updated_at = ? WHERE id = ?", (now(), conv_id))
@@ -1012,7 +1019,8 @@ def _mitschrift(svc: "TeamService", agent: dict, user: dict, row: dict, akte: di
                                               for h in state["handoffs"]]
     lines += ["", f"Akte: {akte['title']}"]
     try:
-        svc.add_note(agent, "mitschrift", f"{KINDS.get(row['kind'], 'Auftrag')} {row['target']}"[:90],
+        kind = servertext.translate(KINDS.get(row["kind"], "Auftrag"), servertext.user_language(svc.core, user))
+        svc.add_note(agent, "mitschrift", f"{kind} {row['target']}"[:90],
                      "\n".join(lines), user, {"team_task": row["id"]})
     except Exception:  # noqa: BLE001 – die Mitschrift ist Beiwerk
         log.info("Mitschrift von %s nicht abgelegt", agent["name"])
@@ -1036,17 +1044,17 @@ def telegram_report(svc: "TeamService", akte: dict, agent: dict, task: dict) -> 
     stats = akte["stats"]
     hours = stats.get("minutes", 0)
     took = f"{hours // 60} Std. {hours % 60} Min." if hours >= 60 else f"{hours} Min." if hours else "unter 1 Min."
-    head = f"**{agent['name']}:** Meine Akte zu {akte['subject']} ist fertig"
+    head = f"**{agent['name']}:** Meine Akte zu {akte['subject']} ist fertig."
     if task["round"] > 1:
-        head += f" (Runde {task['round']})"
-    facts = [took + " gesucht"]
+        head = f"**{agent['name']}:** Meine Akte zu {akte['subject']} ist fertig (Runde {task['round']})."
+    facts = [f"{took} gesucht"]
     if stats.get("pages"):
         facts.append(f"{stats['pages']} Seiten gelesen")
     if stats.get("sources"):
         facts.append(f"{stats['sources']} Quellen")
     if task["round"] > 1:
         facts.append(f"{stats.get('new', 0)} neu")
-    lines = [head + ".", " · ".join(facts), "", "**Kurzfazit**", akte["summary"]]
+    lines = [head, " · ".join(facts), "", "**Kurzfazit**", akte["summary"]]
     if akte["highlights"]:
         lines += ["", "**Wichtigste Funde**" if task["round"] <= 1 else "**Neu**"]
         lines += [f"• {h[:220]}" for h in akte["highlights"][:5]]
@@ -1054,8 +1062,8 @@ def telegram_report(svc: "TeamService", akte: dict, agent: dict, task: dict) -> 
     code_info = (akte.get("data") or {}).get("code") if isinstance(akte.get("data"), dict) else None
     if code_info and code_info.get("by"):
         lines += ["", f"{code_info['by']} hat dazu eine interaktive HTML-Übersicht gebaut – sie hängt mit an."]
-    lines += ["", "Die vollständige Akte hängt als PDF an" + (f" und liegt in Ægis: {base}/#/akten/{akte['id']}"
-                                                            if base else " und liegt in Ægis unter Akten.")]
+    lines += ["", f"Die vollständige Akte hängt als PDF an und liegt in Ægis: {base}/#/akten/{akte['id']}" if base else
+              "Die vollständige Akte hängt als PDF an und liegt in Ægis unter Akten."]
     return "\n".join(lines)
 
 
@@ -1080,8 +1088,8 @@ async def deliver(svc: "TeamService", task_id: str, akte_id: str) -> None:
     chat_id = user["telegram_chat_id"]
     if task.get("auto"):  # Auto-Modus: kurze Meldung je Runde statt Bericht und PDF
         tests = akte["data"].get("work", {}).get("tests") or {}
-        line = (f" Tests: {tests.get('bestanden', 0)} grün, {tests.get('fehlgeschlagen', 0)} rot." if tests else "")
-        await bot.send_text(chat_id, f"**{agent['name']}:** {task['target']} ist fertig. {akte['summary'][:500]}{line}\n"
+        line = (f"Tests: {tests.get('bestanden', 0)} grün, {tests.get('fehlgeschlagen', 0)} rot.\n" if tests else "")
+        await bot.send_text(chat_id, f"**{agent['name']}:** {task['target']} ist fertig. {akte['summary'][:500]}\n{line}"
                                      f"Bericht: {core.base_url()}/#/akten/{akte_id}")
         return
     await bot.send_text(chat_id, telegram_report(svc, akte, agent, task))

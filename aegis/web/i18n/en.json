@@ -5030,6 +5030,7 @@
   "projects.alleGruen": "all green",
   "projects.gefunden": "Found: {tests}",
   "projects.nochKeineTestsKai": "No tests yet – Kai writes them with every task (tests/test_*.py or *.test.js).",
+  "projects.testsFailed": "{n} failed",
   "projects.testsAusfuehren": "Run tests",
   "projects.dateienUebernommen": "{uebernommen} files taken over{v2}.",
   "projects.uebersprungenVerstecktAbhaengigkeitenZu": ", {uebersprungen} skipped (hidden, dependencies, too large)",
