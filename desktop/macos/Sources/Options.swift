@@ -99,7 +99,7 @@ enum AppInfo {
     }
     static var bundleIdentifier: String { Bundle.main.bundleIdentifier ?? "de.aegis.desktop" }
     static var updateRepository: String {
-        Bundle.main.object(forInfoDictionaryKey: "AegisUpdateRepository") as? String ?? "jamiefrenzel05-spec/Aegis"
+        Bundle.main.object(forInfoDictionaryKey: "AegisUpdateRepository") as? String ?? "James205-spec/Aegis"
     }
 }
 

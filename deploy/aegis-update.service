@@ -3,7 +3,7 @@
 # By hand:  sudo systemctl start aegis-update   ·   log:  journalctl -u aegis-update
 [Unit]
 Description=Ægis – automatic update
-Documentation=https://github.com/jamiefrenzel05-spec/Aegis/blob/main/docs/raspberry-pi.md
+Documentation=https://github.com/James205-spec/Aegis/blob/main/docs/raspberry-pi.md
 After=network-online.target
 Wants=network-online.target
 

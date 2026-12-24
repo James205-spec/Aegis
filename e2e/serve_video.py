@@ -35,6 +35,7 @@ SEARCH_HITS = [
 fixture = Path(tempfile.mkdtemp(prefix="aegis-hw-")) / "hw.json"
 fixture.write_text(json.dumps(MACBOOK))
 os.environ["AEGIS_HARDWARE_FIXTURE"] = str(fixture)
+os.environ.setdefault("AEGIS_WINTER", "aus")  # the video looks the same all year round, also when recorded in December
 
 from aegis import push  # noqa: E402
 from aegis.app import create_app  # noqa: E402

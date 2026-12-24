@@ -72,7 +72,7 @@ installed="$($PLIST -c 'Print :CFBundleShortVersionString' "$WORK/Programme-ok/�
 kill -0 "$OLD_PID" 2>/dev/null && fail "alte App läuft noch" || ok "alte App wurde beendet"
 [ ! -e "$WORK/Programme-ok/Ægis.app.alt" ] && ok "keine Reste der alten App" || fail "Reste der alten App"
 codesign --verify --deep --strict "$WORK/Programme-ok/Ægis.app" 2>/dev/null && ok "Signatur der neuen App intakt" || fail "Signatur kaputt"
-grep -q "\"path\": \"/repos/jamiefrenzel05-spec/Aegis/releases/latest\", \"host\": [^,]*, \"status\": 200, \"auth\": \"Bearer $TOKEN\"" "$WORK/ok-log.jsonl" \
+grep -q "\"path\": \"/repos/James205-spec/Aegis/releases/latest\", \"host\": [^,]*, \"status\": 200, \"auth\": \"Bearer $TOKEN\"" "$WORK/ok-log.jsonl" \
   && ok "Versionsabfrage mit Token" || fail "Versionsabfrage ohne Token"
 grep -q '"path": "/signiert/Aegis-macOS-arm64.zip?sig=x", "host": "localhost:[0-9]*", "status": 200, "auth": null' "$WORK/ok-log.jsonl" \
   && ok "Download nach Umleitung ohne Token (Token bleibt bei GitHub)" || fail "Token wurde an den Download-Host geschickt"

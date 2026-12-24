@@ -21,7 +21,7 @@ import httpx
 
 from . import __version__
 
-REPOSITORY = "jamiefrenzel05-spec/Aegis"
+REPOSITORY = "James205-spec/Aegis"
 BRANCH = "main"
 API = "https://api.github.com"
 RAW = "https://raw.githubusercontent.com"

@@ -56,7 +56,7 @@ let releaseJSON = """
   "tag_name": "v0.3.0",
   "name": "Ægis 0.3.0",
   "body": "## Neu\\n- **Schneller** Start\\n- Fehler behoben",
-  "html_url": "https://github.com/jamiefrenzel05-spec/Aegis/releases/tag/v0.3.0",
+  "html_url": "https://github.com/James205-spec/Aegis/releases/tag/v0.3.0",
   "published_at": "2026-11-11T12:00:00Z",
   "assets": [
     {"name": "Aegis-macOS-x86_64.zip", "url": "https://api.github.com/repos/o/r/releases/assets/1",

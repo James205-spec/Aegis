@@ -72,6 +72,10 @@ DEFAULTS = {
     "SETTLE_SEC": "20",
 }
 RETRY_AFTER = (3600, 6 * 3600)   # gescheiterter Commit: nach einer und nach sechs Stunden noch einmal versuchen
+# The GitHub account was renamed. GitHub forwards the old address only until somebody else takes the old name,
+# so a clone that still points there is moved to the new one. Exactly this repository, nothing else.
+RENAMED = re.compile(r"^((?:https://(?:[^/@\s]+@)?|ssh://git@|git@)github\.com[/:])jamiefrenzel05-spec(/aegis(?:\.git)?/?)$", re.I)
+NEW_OWNER = "James205-spec"
 STALE_LOCK_SEC = 600             # Git-Sperrdateien, die älter sind, stammen von einem abgebrochenen Git-Aufruf
 
 
@@ -297,6 +301,14 @@ class Updater:
                 found.append(((int(match.group(2)), int(match.group(3)), int(match.group(4))), match.group(1)))
         return sorted(found, reverse=True)
 
+    def follow_rename(self) -> None:
+        """Point a clone with the old GitHub address to the new one (never logs the address: it may hold a token)."""
+        remote = self.conf["REMOTE"]
+        url = self.git("config", "--get", f"remote.{remote}.url", check=False)
+        if RENAMED.match(url):
+            self.git("remote", "set-url", remote, RENAMED.sub(rf"\g<1>{NEW_OWNER}\g<2>", url), check=False)
+            log("The clone now uses the new GitHub address of Ægis")
+
     def fetch_tag(self, tag: str) -> str:
         args = ["fetch", "--no-tags", "--quiet", "--force"]
         if self.shallow():
@@ -448,6 +460,7 @@ class Updater:
         self.state["installiert"] = {"commit": short(commit), "version": version}
         release_mode = self.conf.get("QUELLE", "zweig") == "freigabe"
         self.state["quelle"] = "freigabe" if release_mode else "zweig"
+        self.follow_rename()
         try:
             if release_mode:
                 self.state["zweig"] = "Freigaben"

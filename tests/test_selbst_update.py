@@ -558,3 +558,25 @@ def test_install_from_an_archive_keeps_automatic_updates(pi, tmp_path):
     assert _update_src_block(tmp_path, archive, conf, autoupdate="0")["UPDATE_GIT"] == "0"
     (conf / "update.conf").unlink()
     assert _update_src_block(tmp_path, archive, conf)["UPDATE_GIT"] == "0"
+
+
+@pytest.mark.parametrize("old,new", [
+    ("https://github.com/jamiefrenzel05-spec/Aegis.git", "https://github.com/James205-spec/Aegis.git"),
+    ("https://github.com/jamiefrenzel05-spec/aegis", "https://github.com/James205-spec/aegis"),
+    ("https://robin:geheim@github.com/jamiefrenzel05-spec/Aegis.git", "https://robin:geheim@github.com/James205-spec/Aegis.git"),
+    ("git@github.com:jamiefrenzel05-spec/Aegis.git", "git@github.com:James205-spec/Aegis.git"),
+    ("ssh://git@github.com/jamiefrenzel05-spec/Aegis.git", "ssh://git@github.com/James205-spec/Aegis.git"),
+    ("https://github.com/jamiefrenzel05-spec/Aegis-archiv.git", None),
+    ("https://github.com/robin/Aegis.git", None),
+    ("https://github.com.example.org/jamiefrenzel05-spec/Aegis.git", None),
+])
+def test_clone_moves_to_the_new_github_address(pi, capsys, old, new):
+    """The GitHub account was renamed: only a clone of exactly this repository is pointed to the new address."""
+    git(pi.src, "remote", "set-url", "origin", old)
+    git(pi.src, "config", f"url.{pi.repo.origin}.insteadOf", new or old)  # "GitHub" is the local origin
+    pi.repo.release("0.34.0")
+    assert pi.run()["zustand"] == "aktualisiert"
+    assert pi.running() == "0.34.0"
+    assert git(pi.src, "config", "--get", "remote.origin.url") == (new or old)
+    out = capsys.readouterr()
+    assert "geheim" not in out.out + out.err

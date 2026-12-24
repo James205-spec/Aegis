@@ -2,7 +2,7 @@
 
 Ægis starts on your own computer. A server is optional and only needed for the phone on the go, for several people or
 for things that should run around the clock. This guide follows the same order as the
-[setup video](media/setup.mp4) (2:18).
+[setup video](media/setup.mp4) (2:15).
 
 > The interface speaks English and German: each account picks its language, and the first start asks for it. This guide
 > uses the English menu names.
@@ -14,7 +14,7 @@ for things that should run around the clock. This guide follows the same order a
 Clone the repository once:
 
 ```bash
-git clone https://github.com/jamiefrenzel05-spec/Aegis.git && cd Aegis
+git clone https://github.com/James205-spec/Aegis.git && cd Aegis
 ```
 
 | Platform | Command | Result |
@@ -22,7 +22,7 @@ git clone https://github.com/jamiefrenzel05-spec/Aegis.git && cd Aegis
 | **macOS** (Apple silicon or Intel) | `desktop/macos/build.sh --install` | `Ægis.app` in */Applications* with its own Python runtime. Needs only the Xcode Command Line Tools (`xcode-select --install`). Details: [Mac app](mac-app.md) |
 | **Windows 10/11** | `powershell -ExecutionPolicy Bypass -File desktop/windows/build-app.ps1` | `dist\windows\Aegis-Setup-<version>.exe`; run it to install Ægis with its own Python runtime and Ollama. Fetches [Inno Setup 6](https://jrsoftware.org/isinfo.php) by itself if it is missing. Details: [Windows app](windows-app.md) |
 | **Any OS with Python 3.11+** | `python -m venv .venv && source .venv/bin/activate`<br>`pip install -r requirements.txt && python -m aegis` | Ægis in your browser at <http://127.0.0.1:8000> |
-| **Docker** (x86-64, ARM64) | `curl -fsSL https://raw.githubusercontent.com/jamiefrenzel05-spec/Aegis/main/deploy/docker.sh \| sh`<br>or from the clone: `./deploy/docker.sh` | Ægis at <http://localhost:8000>, reachable only from this computer. Prints a link with a one-time setup code. [Options](#docker) |
+| **Docker** (x86-64, ARM64) | `curl -fsSL https://raw.githubusercontent.com/James205-spec/Aegis/main/deploy/docker.sh \| sh`<br>or from the clone: `./deploy/docker.sh` | Ægis at <http://localhost:8000>, reachable only from this computer. Prints a link with a one-time setup code. [Options](#docker) |
 
 The Mac and Windows apps start the backend only while the app is open, bind it to `127.0.0.1` and use a new access key
 at every start – nothing is reachable from the network. All environment variables are listed in
@@ -93,7 +93,7 @@ radar to keep running while your computer is off. A Raspberry Pi 4 or 5 is enoug
 On Raspberry Pi OS (64-bit), Debian or Ubuntu:
 
 ```bash
-git clone https://github.com/jamiefrenzel05-spec/Aegis.git && cd Aegis
+git clone https://github.com/James205-spec/Aegis.git && cd Aegis
 sudo ./deploy/install.sh --tailscale        # reachable only inside your tailnet (recommended)
 sudo ./deploy/install.sh                    # HTTPS in your home network
 sudo ./deploy/install.sh --domain ai.example.com   # public domain with a certificate

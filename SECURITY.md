@@ -3,7 +3,7 @@
 ## Reporting a vulnerability
 
 Please report vulnerabilities **privately**, not as a public issue: on GitHub under
-[Security → Report a vulnerability](https://github.com/jamiefrenzel05-spec/Aegis/security/advisories/new).
+[Security → Report a vulnerability](https://github.com/James205-spec/Aegis/security/advisories/new).
 
 Helpful are the version (*Settings → Updates*), the way Ægis is installed (Mac or Windows app, Raspberry Pi, Docker), the
 steps to reproduce it and what somebody could do with it. Please use an installation of your own with made-up data, and

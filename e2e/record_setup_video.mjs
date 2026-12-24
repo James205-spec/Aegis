@@ -31,7 +31,7 @@ const OUT = join(ROOT, 'docs/media');
 const work = mkdtempSync(join(tmpdir(), 'aegis-setup-video-'));
 mkdirSync(OUT, { recursive: true });
 const ADMIN = { name: 'Alex Morgan', email: 'alex@northwind.example', password: 'Northwind-Admin-2026' };
-const REPO = 'https://github.com/jamiefrenzel05-spec/Aegis.git';
+const REPO = 'https://github.com/James205-spec/Aegis.git';
 
 const logs = { mac: '', pi: '' };
 function start(name, args, env) {
@@ -270,7 +270,7 @@ try {
       <div class="in">${ORB}</div>
       <h1 class="in" style="margin-top:30px;animation-delay:.15s">That's it.</h1>
       <p class="lead in" style="margin-top:18px;animation-delay:.3s">Your own AI agent – on your computer first, on a server when you need it.</p>
-      <p class="in" style="margin-top:34px;animation-delay:.5s;font-size:19px;color:#8fdcff;font-family:'DejaVu Sans Mono',monospace">github.com/jamiefrenzel05-spec/Aegis</p></div>`, 3800);
+      <p class="in" style="margin-top:34px;animation-delay:.5s;font-size:19px;color:#8fdcff;font-family:'DejaVu Sans Mono',monospace">github.com/James205-spec/Aegis</p></div>`, 3800);
 
   const result = await rec.stop();
   await context.close();

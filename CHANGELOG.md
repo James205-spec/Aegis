@@ -5,6 +5,14 @@ itself; Mac and PC fetch it from the Pi – or, without a server, from GitHub �
 [Updates](docs/builds.md)). There is no GitHub build.
 The entries up to 0.82.2 are short summaries.
 
+## 0.164.1 – 2026-12-24
+
+- **New address on GitHub:** the repository is now at [James205-spec/Aegis](https://github.com/James205-spec/Aegis). Updates,
+  installer, Docker, documentation and both videos use it. GitHub forwards the old address only as long as nobody else takes the
+  old name.
+- **Existing installations move by themselves:** after this update a server points its clone to the new address, Mac and PC get it
+  with the new build. A clone of your own: `git remote set-url origin https://github.com/James205-spec/Aegis.git`.
+
 ## 0.164.0 – 2026-12-24
 
 ### Recordings from a Plaud recorder

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Ægis with Docker in one line, for macOS, Linux and Windows (inside WSL):
 #
-#   curl -fsSL https://raw.githubusercontent.com/jamiefrenzel05-spec/Aegis/main/deploy/docker.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/James205-spec/Aegis/main/deploy/docker.sh | sh
 #   curl -fsSL …/deploy/docker.sh | sh -s -- --ollama          # with options
 #   ./deploy/docker.sh                                         # from a clone: uses exactly this state
 #
@@ -18,7 +18,7 @@
 # AEGIS_HOME: other folder than ~/aegis. The options are remembered in $AEGIS_HOME/.env.
 set -eu
 
-SOURCE_URL="${AEGIS_SOURCE_URL:-https://codeload.github.com/jamiefrenzel05-spec/Aegis/tar.gz/refs/heads/main}"
+SOURCE_URL="${AEGIS_SOURCE_URL:-https://codeload.github.com/James205-spec/Aegis/tar.gz/refs/heads/main}"
 WAIT_SECONDS="${AEGIS_WAIT_SECONDS:-180}"
 
 say() { for line in "$@"; do printf '%s\n' "$line"; done; }

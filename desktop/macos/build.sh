@@ -16,7 +16,7 @@ CACHE="${AEGIS_MAC_CACHE:-$HERE/.cache}"
 APP_NAME="Ægis"
 APP="$OUT/$APP_NAME.app"
 ARCH="$(uname -m)"
-REPOSITORY="${AEGIS_UPDATE_REPOSITORY:-jamiefrenzel05-spec/Aegis}"
+REPOSITORY="${AEGIS_UPDATE_REPOSITORY:-James205-spec/Aegis}"
 INSTALL=0
 
 # Standalone Python (CPython 3.12) – pinned and checked by SHA-256

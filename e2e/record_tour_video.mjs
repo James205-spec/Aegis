@@ -91,7 +91,7 @@ const html = [
   slide(`<div class="center">${ORB}
     <h2 style="margin-top:26px">Encrypted by default</h2>
     <p class="lead" style="margin-top:14px;text-align:center">Every database AES-256 · passwords only as Argon2id hashes · API keys never shown again</p>
-    <p style="margin-top:36px;font-size:19px;color:#8fdcff;font-family:'DejaVu Sans Mono',monospace">github.com/jamiefrenzel05-spec/Aegis</p></div>`),
+    <p style="margin-top:36px;font-size:19px;color:#8fdcff;font-family:'DejaVu Sans Mono',monospace">github.com/James205-spec/Aegis</p></div>`),
 ].join('');
 
 let browser;

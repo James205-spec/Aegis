@@ -27,7 +27,7 @@ used to live in the Mac app:
 
    ```bash
    sudo apt install -y git
-   git clone https://github.com/jamiefrenzel05-spec/Aegis.git && cd Aegis
+   git clone https://github.com/James205-spec/Aegis.git && cd Aegis
    sudo ./deploy/install.sh --tailscale
    ```
 
@@ -132,7 +132,7 @@ Sign in to the Pi via SSH, then:
 
 ```bash
 sudo apt install -y git
-git clone https://github.com/jamiefrenzel05-spec/Aegis.git && cd Aegis
+git clone https://github.com/James205-spec/Aegis.git && cd Aegis
 sudo ./deploy/install.sh
 ```
 

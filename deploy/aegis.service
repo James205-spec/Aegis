@@ -1,7 +1,7 @@
 # systemd service for Ægis – installed by deploy/install.sh with the real paths.
 [Unit]
 Description=Ægis – your own AI agent
-Documentation=https://github.com/jamiefrenzel05-spec/Aegis/blob/main/docs/raspberry-pi.md
+Documentation=https://github.com/James205-spec/Aegis/blob/main/docs/raspberry-pi.md
 After=network-online.target
 Wants=network-online.target
 

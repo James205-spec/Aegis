@@ -15,7 +15,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-REPO = "jamiefrenzel05-spec/Aegis"
+REPO = "James205-spec/Aegis"
 
 
 def main() -> None:

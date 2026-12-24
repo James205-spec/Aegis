@@ -34,13 +34,13 @@ Knowledge with sources, research, AI co-workers, local models and fine-tuning �
 
 <a href="docs/media/setup.mp4"><img src="docs/media/setup-poster.jpg" width="560" align="right" alt="Setup video: install the app, create the admin account, connect an AI, add a server only when needed"></a>
 
-**Watch the setup video (2:18)** – it shows the real app on a fresh install with the English interface: install, create
+**Watch the setup video (2:15)** – it shows the real app on a fresh install with the English interface: install, create
 the administrator account, the short guide (name, language, AI), ask the first question. The last part shows the optional server.
 
 1. **Install on your computer** – pick one:
 
    ```bash
-   git clone https://github.com/jamiefrenzel05-spec/Aegis.git && cd Aegis
+   git clone https://github.com/James205-spec/Aegis.git && cd Aegis
 
    desktop/macos/build.sh --install                       # macOS: builds Ægis.app (own Python inside) → /Applications
    powershell -ExecutionPolicy Bypass -File desktop/windows/build-app.ps1    # Windows: builds Aegis-Setup-<version>.exe
@@ -70,7 +70,7 @@ On a Raspberry Pi 4/5, Debian or Ubuntu, one script installs everything – serv
 automatic updates:
 
 ```bash
-git clone https://github.com/jamiefrenzel05-spec/Aegis.git && cd Aegis
+git clone https://github.com/James205-spec/Aegis.git && cd Aegis
 sudo ./deploy/install.sh --tailscale        # or --domain ai.example.com, or no flag for HTTPS in your home network
 ```
 
