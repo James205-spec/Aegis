@@ -60,7 +60,10 @@ from .routers import einrichtung as einrichtung_router
 from .routers import netz as netz_router
 from .netz import merken as netz_merken
 from .routers import weihnachten as weihnachten_router
+from .routers import plaud as plaud_router
 from .weihnachten import gruesse as weihnachten_gruesse
+from .plaud import abruf as plaud_abruf
+from .plaud import client as plaud_client
 from .terminal import sessions as terminal_sessions
 from .security import hash_password, validate_email, validate_password
 from . import geraete_update, selfupdate, sicherung
@@ -293,6 +296,8 @@ def create_app(config: Config | None = None) -> FastAPI:
             core.loops.start("wissensnetz", lambda: netz_merken.loop(core), idle=3600)
             # Christmas: greetings for the Telegram bot, now or at their time (aegis/weihnachten/gruesse.py)
             core.loops.start("gruesse", lambda: weihnachten_gruesse.loop(core), idle=600)
+            # Plaud: new recordings, on the device that holds the sign-in (aegis/plaud/abruf.py)
+            core.loops.start("aufnahmen", lambda: plaud_abruf.loop(core), idle=7200)
             # Trading-Sniper (aegis/trading): nur auf dem Server, nur wenn auf der Trading-Seite gestartet
             from .trading.engine import service as trading_service
 
@@ -398,7 +403,11 @@ def create_app(config: Config | None = None) -> FastAPI:
             # „run“ aus der Shell des Terminals (curl, ohne Fenster-Cookie): weist sich mit dem Schlüssel der Sitzung aus
             terminal_run = request.url.path == "/api/terminal/run" and \
                 terminal_sessions.by_token(core, request.headers.get("x-aegis-terminal") or "") is not None
-            if not terminal_run and not desktop_request_allowed(request, desktop_token):
+            # Back from Plaud's sign-in page in the normal browser: only with the one-time state of a sign-in that is under way
+            plaud_back = request.method == "GET" and request.url.path == plaud_client.CALLBACK \
+                and (request.headers.get("host") or "").rsplit(":", 1)[0] in DESKTOP_HOSTS \
+                and plaud_client.waiting(request.query_params.get("state") or "") is not None
+            if not terminal_run and not plaud_back and not desktop_request_allowed(request, desktop_token):
                 return Response("Ægis läuft als App auf diesem Rechner und ist nur aus der App heraus erreichbar.",
                                 status_code=403, media_type="text/plain; charset=utf-8")
             app.state.last_request = time.monotonic()
@@ -408,7 +417,7 @@ def create_app(config: Config | None = None) -> FastAPI:
                    team_router, projects_router, navigation_router, overview_router,
                    voice, localai, server_update, zugriff_router, ueberschreibung_router, terminal_router, tresor_router,
                    trading_router, verkehrskameras_router, widget_router, evaluation_router,
-                   sicherung_router, zustand_router, einrichtung_router, netz_router, weihnachten_router):
+                   sicherung_router, zustand_router, einrichtung_router, netz_router, weihnachten_router, plaud_router):
         app.include_router(module.router)
 
     @app.get("/api/health")

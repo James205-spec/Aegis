@@ -71,6 +71,7 @@ HELP = (
     "/whatsapp abgleich – neue Nachrichten aus „WhatsApp für Mac“, iPhone-Backup oder Eingangsordner holen und den Stand zeigen\n"
     "/kontakt Name – Gespräch über eine Person aus Ihren WhatsApp-Chats; Entwürfe in Ihrem Stil auf Zuruf "
     "(„Schreib Mama, dass ich Sonntag komme“) – gesendet wird nur, was Sie selbst in WhatsApp abschicken\n"
+    "/aufnahmen – Gespräche vom Plaud-Rekorder\n"
     "/mails – E-Mails vom Mac oder PC: offene Rechnungen und Aufgaben; „/mails abrufen“ holt neue Mails, "
     "„/mails rechnungen“, „/mails aufgaben“, „/mails suche Begriff“, „/mails entwurf Begriff – was rein soll“, "
     "„/mails entwuerfe“\n"
@@ -98,7 +99,7 @@ HELP = (
     "Videonachrichten höre ich ab und kann sie zusammenfassen.\n\n"
     "Dateien (PDF, Word, Bilder …) können Sie mir mit einer Frage als Bildunterschrift schicken. "
     "Administratoren laden mit der Bildunterschrift „/wissen Name der Datenbank“ Dokumente direkt ins Firmenwissen – "
-    "auch Textdateien (.txt) und ZIP-Archive, die Ægis entpackt."
+    "auch .txt und ZIP-Archive."
 )
 
 
@@ -692,6 +693,11 @@ class TelegramBot:
             return
         if command in ("/whatsapp", "/kontakt", "/kontakte"):
             await self._whatsapp_command(chat_id, user, command, argument, self._file_of(message))
+            return
+        if command in ("/aufnahmen", "/aufnahme", "/plaud"):
+            from .plaud import telegram as plaud_telegram
+
+            await self.send_text(chat_id, await plaud_telegram.answer(self.core, user, argument), False)
             return
         if command in ("/mails", "/mail", "/emails", "/email", "/rechnungen"):
             await self._mail_command(chat_id, user, "rechnungen" if command == "/rechnungen" and not argument

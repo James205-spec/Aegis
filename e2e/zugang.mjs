@@ -52,7 +52,7 @@ try {
 
   const PAGES = ['start', 'chat', 'team', 'akten', 'projekte', 'wissen', 'netz', 'recherche', 'whatsapp', 'mails', 'radar', 'aufgaben', 'auftraege', 'trading', 'skills',
     'labor', 'lokal', 'feintuning', 'benutzer', 'einstellungen', 'einstellungen?tab=modelle', 'einstellungen?tab=osint', 'einstellungen?tab=sprache',
-    'einstellungen?tab=sicherung', 'protokoll', 'zustand', 'verbrauch', 'profil', 'seitenleiste', 'einrichten', 'weihnachten', 'weihnachten/geschenke', 'weihnachten/gruesse'];
+    'einstellungen?tab=sicherung', 'protokoll', 'zustand', 'verbrauch', 'profil', 'seitenleiste', 'einrichten', 'weihnachten', 'weihnachten/geschenke', 'weihnachten/gruesse', 'aufnahmen'];
   const focused = (target = page) => target.evaluate(() => { const el = document.activeElement; return `${el.tagName} ${(el.getAttribute('aria-label') || el.textContent || el.name || '').trim().slice(0, 60)}`; });
   const press = async (...keys) => { for (const key of keys) { await page.keyboard.press(key); await page.waitForTimeout(60); } };
 

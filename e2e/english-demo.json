@@ -77,6 +77,7 @@
     "Lissabon": "Lisbon"
   },
   "texts": {
+    "{n} Sprecher": "{n} speakers",
     "· von vor {n} Min.": "· from {n} min ago",
     "Hallo!": "Hello!",
     "Ich bin Ægis lokal auf diesem Rechner ({m}).": "I am Ægis, running locally on this computer ({m}).",
@@ -840,6 +841,9 @@
     },
     "#/netz": {
       "Alles": "All"
+    },
+    "#/aufnahmen": {
+      "Mitschrift": "Transcript"
     }
   }
 }

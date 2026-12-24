@@ -268,6 +268,18 @@ SETTINGS: dict[str, Setting] = {
     "mail_auto_todos": Setting("0", kind="bool", group="email", label="Aufgaben gleich ins Aufgaben-Board",
                                help="An: Jede erkannte Aufgabe landet sofort im Aufgaben-Board. Aus: Sie stehen unter "
                                     "E-Mails → Aufgaben und lassen sich mit einem Klick übernehmen."),
+    # Plaud (aegis/plaud): recordings from a Plaud recorder
+    "plaud_enabled": Setting("1", kind="bool", group="aufnahmen", label="Aufnahmen von Plaud",
+                             help="Jeder Nutzer verbindet sein eigenes Plaud-Konto unter Aufnahmen. Ægis liest Mitschriften und "
+                                  "Zusammenfassungen, ändert bei Plaud aber nichts."),
+    "plaud_interval_min": Setting("15", kind="int", group="aufnahmen", label="Abstand zwischen zwei Abrufen (Minuten)",
+                                  help="So oft fragt Ægis bei Plaud nach neuen Aufnahmen. Mindestens 5."),
+    "plaud_ai_enabled": Setting("1", kind="bool", group="aufnahmen", label="Aufgaben mit KI erkennen",
+                                help="Ein Sprachmodell liest neue Mitschriften, findet Aufgaben und schreibt eine Zusammenfassung, wenn "
+                                     "Plaud keine hat. Dazu geht die Mitschrift an den KI-Anbieter (oder an das lokale Modell)."),
+    "plaud_ai_model": Setting("", group="aufnahmen", label="Modell für Aufnahmen",
+                              help="Leer: das Standardmodell des Chats, z. B. mistral:mistral-small-latest. Im Lokal-Modus liest das "
+                                   "lokale Modell."),
     # Desktop-Zugriff (aegis/zugriff): Mac oder PC nur nach ausdrücklicher Erlaubnis bedienen
     "zugriff_telegram": Setting("1", kind="bool", group="zugriff", label="Auch in Telegram nachfragen",
                                 help="An: Jede Zugriffsanfrage kommt zusätzlich mit „Erlauben“/„Ablehnen“ in Telegram – "

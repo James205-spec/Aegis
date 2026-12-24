@@ -176,6 +176,7 @@ html.ruhig .sk { animation: none; }
   .nav-item[data-nav="skills"] { --tile: #af52de; }
   .nav-item[data-nav="netz"] { --tile: #4b6bfb; }
   .nav-item[data-nav="weihnachten"] { --tile: #c8374f; }
+  .nav-item[data-nav="aufnahmen"] { --tile: #e0567a; }
   .nav-item:is([data-nav="benutzer"], [data-nav="einstellungen"], [data-nav="protokoll"]) { --tile: #8e8e93; }
 
   /* Dialoge als Blatt von unten, nach unten wegziehen schließt (ui.js modal/dragToClose) */

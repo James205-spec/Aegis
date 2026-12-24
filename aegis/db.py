@@ -403,6 +403,58 @@ CREATE TABLE IF NOT EXISTS greetings (
     updated_at REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_greetings ON greetings(status, send_at);
+-- Plaud recordings (aegis/plaud): the connection (its sign-in stays on the device in vault_local), transcripts and tasks.
+CREATE TABLE IF NOT EXISTS plaud_accounts (
+    id TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    host TEXT NOT NULL DEFAULT '',
+    label TEXT NOT NULL DEFAULT '',
+    last_run REAL,
+    state TEXT NOT NULL DEFAULT '{}',
+    created_at REAL NOT NULL,
+    updated_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_plaud_accounts ON plaud_accounts(user_id);
+CREATE TABLE IF NOT EXISTS recordings (
+    id TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    plaud_id TEXT NOT NULL,
+    title TEXT NOT NULL DEFAULT '',
+    started_at REAL,
+    seconds INTEGER NOT NULL DEFAULT 0,
+    version TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'wartet',
+    segments TEXT NOT NULL DEFAULT '[]',
+    body TEXT NOT NULL DEFAULT '',
+    summary TEXT NOT NULL DEFAULT '',
+    summary_by TEXT NOT NULL DEFAULT '',
+    short TEXT NOT NULL DEFAULT '',
+    marks TEXT NOT NULL DEFAULT '[]',
+    analysed INTEGER NOT NULL DEFAULT 0,
+    analysed_by TEXT NOT NULL DEFAULT '',
+    seen INTEGER NOT NULL DEFAULT 0,
+    again INTEGER NOT NULL DEFAULT 0,
+    tries INTEGER NOT NULL DEFAULT 0,
+    next_try REAL NOT NULL DEFAULT 0,
+    created_at REAL NOT NULL,
+    updated_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_recordings ON recordings(user_id, started_at);
+CREATE TABLE IF NOT EXISTS recording_tasks (
+    id TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    recording_id TEXT NOT NULL REFERENCES recordings(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    person TEXT NOT NULL DEFAULT '',
+    due_date TEXT,
+    at_ms INTEGER NOT NULL DEFAULT 0,
+    quote TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'offen',
+    todo_id INTEGER REFERENCES todos(id) ON DELETE SET NULL,
+    created_at REAL NOT NULL,
+    updated_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_recording_tasks ON recording_tasks(user_id, status);
 CREATE TABLE IF NOT EXISTS attachments (
     id TEXT PRIMARY KEY,
     conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,

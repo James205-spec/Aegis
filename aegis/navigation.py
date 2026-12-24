@@ -34,12 +34,14 @@ if TYPE_CHECKING:  # pragma: no cover
 def features(core: "Core", user: dict | None) -> dict:
     """Welche abschaltbaren Bereiche dieser Nutzer sieht (dieselben Schalter wie in ``/api/auth/status``)."""
     from .osint import service as osint_service
+    from .plaud import store as plaud_store
     from .social import store as social_store
     from .weihnachten import in_season
 
     return {"osint": bool(user) and osint_service.allowed(core, user), "push": core.push.enabled(),
             "whatsapp": social_store.allowed(core, user),
             "mail": bool(user) and core.get_bool("mail_enabled"),
+            "aufnahmen": plaud_store.allowed(core, user),
             "radar": core.radar is not None and core.radar.allowed(user),
             "finetune": core.finetune is not None and core.finetune.allowed(user),
             "lokal": core.get("ai_mode") == "lokal",
@@ -79,6 +81,8 @@ CATALOG: list[NavEntry] = [
     NavEntry("whatsapp", "WhatsApp", "bubbles", "#/whatsapp", "Kommunikation", "WhatsApp-Agent: Kontakte, Schreibstil, Entwürfe.", feature="whatsapp"),
     NavEntry("mails", "E-Mails", "mail", "#/mails", "Kommunikation",
              "E-Mails vom Mac oder PC – aufgeteilt in Rechnungen und Aufgaben.", feature="mail"),
+    NavEntry("aufnahmen", "Aufnahmen", "mic", "#/aufnahmen", "Kommunikation",
+             "Gespräche vom Plaud-Rekorder: Mitschrift, Zusammenfassung und Aufgaben.", feature="aufnahmen"),
     NavEntry("verkehrskameras", "Verkehrskameras", "cctv", "#/verkehrskameras", "Recherche",
              "Öffentliche Verkehrskameras um eine Adresse oder in einer ganzen Stadt – in 3D und zum Öffnen.",
              default=False, feature="osint"),

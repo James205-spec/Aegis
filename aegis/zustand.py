@@ -42,7 +42,7 @@ FORGOTTEN_AFTER = 30 * 86400
 CHECK_TIMEOUT = 8
 ORDER = {"fehler": 0, "hinweis": 1, "ok": 2, "ruht": 3, "aus": 4}
 LOOP_NAMES = ("erinnerungen", "abgleich", "radar", "abendbericht", "feintuning", "whatsapp", "mails", "zugriff", "ueberschreibung", "mitrechnen",
-              "vorladen", "modelle", "modellordner", "tiefenrecherche", "team", "updates", "sicherung", "wissensnetz", "gruesse", "trading")
+              "vorladen", "modelle", "modellordner", "tiefenrecherche", "team", "updates", "sicherung", "wissensnetz", "gruesse", "aufnahmen", "trading")
 
 Check = Callable[["Core"], Awaitable[list[dict]]]
 CHECKS: list[Check] = []

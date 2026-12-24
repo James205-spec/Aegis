@@ -301,6 +301,13 @@ def _mail(core: "Core", user: dict) -> list[dict]:
     return progress_items(core, user)
 
 
+def _recordings(core: "Core", user: dict) -> list[dict]:
+    from .plaud import abruf
+
+    return abruf.progress_items(core, user)
+
+
+register("aufnahmen", "Aufnahmen", _recordings, ("aufnahme", "plaud", "mitschrift", "rekorder"))
 register("mail", "E-Mails", _mail, ("mail", "e-mail", "rechnung", "postfach"))
 
 

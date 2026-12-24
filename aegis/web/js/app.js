@@ -18,6 +18,7 @@ import { renderIphoneWidget } from './views/iphone-widget.js';
 import { renderOsint } from './views/osint.js';
 import { renderWhatsapp } from './views/whatsapp.js';
 import { renderMails } from './views/mails.js';
+import { renderAufnahmen } from './views/aufnahmen.js';
 import { renderRadar } from './views/radar.js';
 import { renderFinetune } from './views/finetune.js';
 import { renderLokal } from './views/lokal.js';
@@ -105,6 +106,7 @@ const BASE_NAV = [
   { id: 'recherche', icon: 'radar', feature: 'osint' },
   { id: 'whatsapp', icon: 'bubbles', feature: 'whatsapp' },
   { id: 'mails', icon: 'mail', feature: 'mail' },
+  { id: 'aufnahmen', icon: 'mic', feature: 'aufnahmen' },
   { id: 'radar', icon: 'pulse', feature: 'radar' },
   { id: 'aufgaben', icon: 'tasks' },
   { id: 'auftraege', icon: 'clock' },
@@ -931,6 +933,9 @@ async function route() {
       if (main.isConnected) state.cleanup = cleanup; else cleanup?.();
     } else if (view === 'mails' && state.features?.mail) {
       const cleanup = await renderMails(main, parts.slice(1), query);
+      if (main.isConnected) state.cleanup = cleanup; else cleanup?.();
+    } else if (view === 'aufnahmen' && state.features?.aufnahmen) {
+      const cleanup = await renderAufnahmen(main, parts.slice(1), query);
       if (main.isConnected) state.cleanup = cleanup; else cleanup?.();
     } else if (view === 'radar' && state.features?.radar) {
       const cleanup = await renderRadar(main, parts.slice(1), query);

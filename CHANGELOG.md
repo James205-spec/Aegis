@@ -5,6 +5,18 @@ itself; Mac and PC fetch it from the Pi – or, without a server, from GitHub �
 [Updates](docs/builds.md)). There is no GitHub build.
 The entries up to 0.82.2 are short summaries.
 
+## 0.164.0 – 2026-12-24
+
+### Recordings from a Plaud recorder
+
+- **New page Recordings** (`#/aufnahmen`): connect a Plaud Note, Note Pro or NotePin, and Ægis fetches new recordings by itself every
+  15 minutes, with transcript, summary and marks. You sign in on Plaud's own page; Ægis can only read and never sees the password.
+- **Tasks from conversations:** a language model finds what somebody promised or was asked to do. Every task needs a quote that is
+  really in the transcript, and one click puts it on the task board.
+- **Listening:** tap a time in the transcript and the sound jumps there. If Plaud has no transcript, Ægis can write one itself.
+- Search over all recordings, also in the search everywhere; add one to a knowledge base; two chat tools; `/aufnahmen` in Telegram.
+- Private Cloud Sync has to be on in the Plaud app. Details: [docs/plaud.md](docs/plaud.md).
+
 ## 0.163.1 – 2026-12-23
 
 ### The AI team speaks English all the way through

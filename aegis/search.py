@@ -25,7 +25,7 @@ GROUPS = {
     "chats": ("Chats", "chat"), "akten": ("Akten", "folder"), "projekte": ("Projekte", "code"),
     "aufgaben": ("Aufgaben", "tasks"), "notizen": ("Notizen", "pen"), "auftraege": ("Aufträge", "clock"),
     "recherche": ("Recherche-Akten", "radar"), "kontakte": ("Kontakte", "bubbles"), "team": ("KI-Team", "users"),
-    "mails": ("E-Mails", "mail"), "netz": ("Wissensnetz", "network"), "wissen": ("Firmenwissen", "book"),
+    "mails": ("E-Mails", "mail"), "aufnahmen": ("Aufnahmen", "mic"), "netz": ("Wissensnetz", "network"), "wissen": ("Firmenwissen", "book"),
 }
 MAX_PER_GROUP = 6
 _WORD = re.compile(r"[\wäöüÄÖÜß@.+-]{2,}")
@@ -165,6 +165,13 @@ def search(core: "Core", user: dict, query: str, groups: list[str] | None = None
                         f"user_id = ? AND {where} ORDER BY ts DESC LIMIT ?", (uid, *args, limit)):
             add("mails", row["subject"] or "(ohne Betreff)", row["body"], f"#/mails/mail/{row['id']}", row["ts"],
                 row["from_name"] or row["from_addr"])
+
+    if "aufnahmen" in wanted and core.get_bool("plaud_enabled"):
+        where, args = _like(["title", "summary", "body"], words)
+        for row in db.q(f"SELECT id, title, summary, body, started_at, created_at FROM recordings WHERE user_id = ? AND "
+                        f"status != 'geloescht' AND {where} ORDER BY started_at DESC LIMIT ?", (uid, *args, limit)):
+            text = row["summary"] if any(w in row["summary"].lower() for w in words) else row["body"]
+            add("aufnahmen", row["title"] or "Aufnahme", text, f"#/aufnahmen/{row['id']}", row["started_at"] or row["created_at"])
 
     if "netz" in wanted:
         where, args = _like(["k.name", "k.aliases", "k.summary", "f.texts"], words)

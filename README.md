@@ -151,6 +151,8 @@ of every area: **[docs/setup.md](docs/setup.md)**.
 - **E-mail** from Apple Mail, Outlook or Thunderbird on your Mac/PC: invoices and tasks extracted, an inbox with search,
   drafts in your style – sent only by you.
 - **Tasks** (kanban with assignees and due dates), **scheduled jobs**, “My day” and a daily briefing.
+- **Recordings from a Plaud recorder:** transcripts and summaries arrive by themselves, are searchable, and Ægis finds the tasks in
+  them, each with the quote it rests on ([details](docs/plaud.md)).
 - **WhatsApp agent:** from your *own* exported chats – who you have not heard from in a while, your writing style, drafts
   in your style on request (Ægis never sends). Optional **well-being** self-check, only for yourself.
 - **AI radar:** new models from the providers, Hugging Face, GitHub and blogs – checked every minute, pushed to your phone.
@@ -258,7 +260,7 @@ manually before any decision.
 | [Updates](docs/builds.md) · [Backups](docs/backups.md) · [Health page](docs/health.md) | Server follows `main`, Mac and PC rebuild themselves; encrypted backups with a weekly restore test |
 | [AI team](docs/ai-team.md) | Co-workers, case files, Kai’s projects, connectors |
 | [Local AI](docs/local-ai.md) · [AI computer](docs/ai-computer.md) · [Fine-tuning](docs/fine-tuning.md) | Models on your own hardware |
-| [E-mail](docs/email.md) · [WhatsApp agent](docs/whatsapp.md) · [Well-being](docs/wellbeing.md) · [AI radar](docs/ai-radar.md) | Daily work |
+| [E-mail](docs/email.md) · [Plaud recordings](docs/plaud.md) · [WhatsApp agent](docs/whatsapp.md) · [Well-being](docs/wellbeing.md) · [AI radar](docs/ai-radar.md) | Daily work |
 | [Terminal](docs/terminal.md) · [Desktop access](docs/desktop-access.md) · [Safety override](docs/safety-override.md) · [Trading](docs/trading.md) | Tools |
 | [Notifications](docs/notifications.md) · [iPhone widget](docs/iphone-widget.md) · [Knowledge net](docs/knowledge-graph.md) · [Knowledge routing](docs/knowledge-routing.md) · [Knowledge search](docs/knowledge-search.md) · [Citation check](docs/citation-check.md) · [Search training](docs/search-training.md) · [Large displays](docs/large-displays.md) · [Winter look](docs/winter.md) · [Christmas](docs/christmas.md) | More |
 | [UI guidelines](docs/ui-guidelines.md) · [UI performance](docs/ui-performance.md) · [Accessibility](docs/accessibility.md) · [Tests](docs/testing.md) | For contributors |

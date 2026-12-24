@@ -86,7 +86,7 @@ export async function renderUsers(main) {
 const NAV = () => [
   [t('admin.zugaenge'), [['schluessel', t('admin.schluesselZugaenge'), 'key'], ['zugriff', t('admin.desktopZugriff'), 'monitor']]],
   [t('admin.ki'), [['ki', t('admin.modelleAnbieter'), 'cpu'], ['systemprompt', t('admin.systemprompt'), 'code'], ['kirechner', t('admin.kiRechner'), 'server'], ['sprache', t('admin.sprache'), 'mic'], ['wissen', t('admin.wissenOcr'), 'book']]],
-  [t('admin.bereiche'), [['web', t('admin.websuche'), 'globe'], ['osint', t('admin.rechercheOsint'), 'radar'], ['whatsapp', t('admin.whatsapp'), 'bubbles'], ['radar', t('admin.kiRadar'), 'pulse']]],
+  [t('admin.bereiche'), [['web', t('admin.websuche'), 'globe'], ['osint', t('admin.rechercheOsint'), 'radar'], ['whatsapp', t('admin.whatsapp'), 'bubbles'], ['aufnahmen', t('nav.aufnahmen'), 'mic'], ['radar', t('admin.kiRadar'), 'pulse']]],
   [t('admin.kanaele'), [['telegram', t('admin.telegram'), 'telegram'], ['email', t('admin.eMail'), 'mail']]],
   [t('admin.system'), [['allgemein', t('admin.allgemein'), 'settings'], ['server', t('admin.serverAbgleich'), 'server'], ['sicherung', t('backup.title'), 'archive'], ['updates', t('admin.updates'), 'refresh'], ['sicherheit', t('admin.sicherheit'), 'shield']]],
 ];
@@ -105,6 +105,7 @@ const TAB_INTRO = () => ({
   radar: t('admin.wasDasKiRadar'),
   telegram: t('admin.gisImTelegramChat'),
   email: t('admin.eMailsVomMac'),
+  aufnahmen: t('rec.settingsIntro'),
   allgemein: t('admin.firmennameAdresseUndMitteilungen'),
   server: t('admin.umzugAufDenPi'),
   sicherung: t('backup.intro'),
@@ -453,6 +454,10 @@ export async function renderSettings(main, query) {
         h('p', { class: 'muted' }, t('admin.erstMitSmtpZugangsdaten')),
         h('div', { class: 'form' }, h('div', { class: 'form-row' }, control('smtp_host'), control('smtp_port')),
           h('div', { class: 'form-row' }, control('smtp_user'), control('smtp_from')), keyLink('smtp_password'))));
+    } else if (tab === 'aufnahmen') {
+      content.append(h('section', { class: 'panel glass' }, h('h3', {}, 'Plaud'), h('p', { class: 'muted' }, t('rec.settingsText')),
+        h('div', { class: 'form' }, control('plaud_enabled'), control('plaud_interval_min'), control('plaud_ai_enabled'), control('plaud_ai_model')),
+        h('div', {}, h('a', { class: 'btn', href: '#/aufnahmen' }, icon('mic', 16), t('rec.openPage')))));
     } else if (tab === 'server') {
       renderServerTab(content).catch((error) => content.append(h('p', { class: 'form-error' }, error.message)));
     } else if (tab === 'sicherung') {

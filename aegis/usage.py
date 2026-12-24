@@ -57,7 +57,7 @@ CLOUD = ("mistral", "openai", "anthropic", "custom")
 AREAS = {
     "chat": "Chat", "telegram": "Telegram", "team": "KI-Team", "osint": "OSINT", "radar": "KI-Radar",
     "wissen": "Wissen", "whatsapp": "WhatsApp", "auftrag": "Aufträge", "feintuning": "Feintuning",
-    "gedaechtnis": "Wissensnetz", "geschenke": "Geschenke und Grüße", "sonst": "Sonstiges",
+    "gedaechtnis": "Wissensnetz", "geschenke": "Geschenke und Grüße", "aufnahmen": "Aufnahmen", "sonst": "Sonstiges",
 }
 WARN_STEPS = (80, 100)
 
