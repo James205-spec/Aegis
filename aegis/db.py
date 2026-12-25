@@ -436,6 +436,9 @@ CREATE TABLE IF NOT EXISTS recordings (
     kind_by TEXT NOT NULL DEFAULT '',     -- 'nutzer' once the user has decided
     kind_why TEXT NOT NULL DEFAULT '',
     report TEXT NOT NULL DEFAULT '{}',    -- call note, minutes or note: {"worum", "mit", "teile"}
+    topic_id TEXT NOT NULL DEFAULT '',    -- the folder it is in (recording_topics, 0.166.0)
+    topic_by TEXT NOT NULL DEFAULT '',    -- 'nutzer' once the user has decided, also for "no topic"
+    sorted INTEGER NOT NULL DEFAULT 0,    -- already looked at when topics were formed
     seen INTEGER NOT NULL DEFAULT 0,
     again INTEGER NOT NULL DEFAULT 0,
     tries INTEGER NOT NULL DEFAULT 0,
@@ -461,6 +464,17 @@ CREATE TABLE IF NOT EXISTS recording_tasks (
     updated_at REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_recording_tasks ON recording_tasks(user_id, status);
+CREATE TABLE IF NOT EXISTS recording_topics (
+    id TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    about TEXT NOT NULL DEFAULT '',
+    made_by TEXT NOT NULL DEFAULT '',     -- 'aegis' or 'nutzer'
+    overview TEXT NOT NULL DEFAULT '{}',  -- {"stand", "aeste", "offen", "schritte"}
+    fresh INTEGER NOT NULL DEFAULT 0,     -- 0 = recordings came or went since the thoughts were put in order
+    created_at REAL NOT NULL,
+    updated_at REAL NOT NULL
+);
 CREATE TABLE IF NOT EXISTS attachments (
     id TEXT PRIMARY KEY,
     conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,

@@ -4,7 +4,7 @@ from __future__ import annotations
 import datetime as dt
 from typing import TYPE_CHECKING
 
-from . import PlaudError, abruf, arten, auswerten, store
+from . import PlaudError, abruf, arten, auswerten, store, themen
 
 if TYPE_CHECKING:
     from ..core import Core
@@ -51,6 +51,29 @@ def _tasks(items: list[dict]) -> list[str]:
     return lines
 
 
+def _topics(core: "Core", user: dict, link: str) -> str:
+    topics = themen.listing(core, user)
+    if not topics:
+        return "Noch keine Themen. Ægis legt eins an, sobald mehrere Aufnahmen vom selben handeln."
+    lines = [f"{number}. {topic['name']} ({topic['recordings']} Aufnahmen)" if topic["recordings"] != 1 else f"{number}. {topic['name']} (1 Aufnahme)"
+             for number, topic in enumerate(topics[:20], 1)]
+    return "\n".join(["Deine Themen:", *lines, "", "Lesen: /aufnahmen thema 1", "", link])
+
+
+def _topic(core: "Core", user: dict, wanted: str, link: str) -> str:
+    topic = themen.detail(core, user, themen.parse(core, user, wanted))
+    lines = [topic["name"], "", topic["stand"] or topic["about"] or "Die Gedanken in diesem Thema sind noch nicht geordnet."]
+    for branch in topic["aeste"]:
+        lines += ["", f"{branch['titel']}:", *(f"• {p['t']}" for p in branch["punkte"])]
+    if topic["offen"]:
+        lines += ["", "Offene Fragen:", *(f"• {p['t']}" for p in topic["offen"])]
+    if steps := [s for s in topic["schritte"] if s["status"] == "offen"]:
+        lines += ["", "Nächste Schritte:", *(f"• {s['t']}" for s in steps)]
+    if tasks := [t for t in topic["tasks"] if t["status"] == "offen"]:
+        lines += ["", "Aufgaben:", *_tasks(tasks)]
+    return "\n".join([*lines, "", f"{link}/thema/{topic['id']}"])
+
+
 async def _correct(core: "Core", user: dict, number: int, text: str) -> str:
     """"/aufnahmen 2 telefonat": the second recording is a phone call."""
     kind = arten.parse(text)
@@ -81,6 +104,10 @@ async def answer(core: "Core", user: dict, argument: str) -> str:
         if word in ("aufgaben", "aufgabe", "tasks"):
             items = store.tasks(core, user, limit=20)
             return "\n".join(["Offene Aufgaben aus Aufnahmen:", *_tasks(items), "", link]) if items else "Keine offenen Aufgaben aus Aufnahmen."
+        if word in ("themen", "topics") or (word in ("thema", "topic") and not rest):
+            return _topics(core, user, link)
+        if word in ("thema", "topic"):
+            return _topic(core, user, rest, link)
         if word.isdigit() and rest:
             return await _correct(core, user, int(word[:6]), rest)
         if word.isdigit():
@@ -102,6 +129,6 @@ async def answer(core: "Core", user: dict, argument: str) -> str:
         return "\n".join([f"Treffer für „{query}“:" if query else "Neueste Aufnahmen:", *(_line(rank[r["id"]], r) for r in rows), "",
                           *([] if query else ["Lesen: /aufnahmen 1", "Suchen: /aufnahmen suche Begriff",
                                                "Filtern: /aufnahmen todos, telefonate, besprechungen, notizen", "Art ändern: /aufnahmen 1 telefonat",
-                                               "Mehr: /aufnahmen aufgaben, /aufnahmen abrufen", ""]), link])
+                                               "Mehr: /aufnahmen themen, /aufnahmen aufgaben, /aufnahmen abrufen", ""]), link])
     except PlaudError as exc:
         return str(exc)

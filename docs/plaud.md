@@ -27,6 +27,28 @@ searchable, and Ægis works out what kind of recording it is and makes something
 - Recordings from the last 30 days that were fetched before this existed are sorted by themselves, 25 per run. Older ones on request
   (*Analyse*).
 
+## Topics: recordings that belong together
+
+![A topic with its mind map: the branches lead to thoughts from several recordings](screenshots/1670-topic-mind-map.png)
+
+When several recordings are about the same project or subject, Ægis puts them into one folder by itself – an idea in the evening, a second
+thought two days later and the call about it. The folders are at the top of the page.
+
+- **Mind map:** Ægis reads everything in the topic and puts the thoughts in order: branches, thoughts, open questions. A tap on a thought
+  opens the recording at that place. Above it stands in a few sentences where the topic is.
+- **Next steps:** suggestions for what to do next, each with the place it follows from. One click puts one or all of them on the task board.
+  Tasks from the recordings of the topic are listed there too.
+- **It grows with you:** a new recording joins its topic after it has been fetched, and the thoughts are put in order again. If something has
+  changed, the latest recording counts.
+- **You decide:** rename a topic, make your own, tick recordings, take one out, dissolve the folder. Ægis never moves a recording again
+  after you have decided about it. Dissolving a topic keeps the recordings.
+- A topic needs at least two recordings about the same thing. The same person or the same kind of recording is not enough; when in doubt,
+  a recording stays without a topic. A recording is in one topic at most.
+- As with tasks, a thought without a quote that is really in a recording is left out. The sentences at the top have no quote.
+- Up to 30 recordings per topic are read, the newest first. Of long recordings Ægis reads its own minutes or note and the beginning.
+
+Topics can be turned off under Settings → Recordings. They can be downloaded as a PDF.
+
 ## Connect
 
 1. In the Plaud app, turn on **Private Cloud Sync**. Without it the recordings stay on the phone, and Plaud has nothing to hand out.
@@ -55,10 +77,10 @@ everyone with access to that knowledge base can read it. Deleting a recording in
 ## In the chat and over Telegram
 
 - Chat: “What did we agree on with Henry?”, “Show me my calls from this week”, “Put the task with the quote on the board”, “That was a phone
-  call, not a meeting”, “Fetch my new recordings”.
+  call, not a meeting”, “Sort my thoughts about the café”, “Put the next steps for the conversion on the board”, “Fetch my new recordings”.
 - Telegram: `/aufnahmen` lists the latest ones, `/aufnahmen 1` reads the first, `/aufnahmen suche floor` searches,
   `/aufnahmen calls` shows one kind (`todos`, `calls`, `meetings`, `notes`), `/aufnahmen 1 call` corrects the kind,
-  `/aufnahmen aufgaben` shows open tasks, `/aufnahmen abrufen` fetches now. A new recording is announced by itself, with what became of it.
+  `/aufnahmen topics` lists the topics, `/aufnahmen topic 1` reads one, `/aufnahmen aufgaben` shows open tasks, `/aufnahmen abrufen` fetches now. A new recording is announced by itself, with what became of it.
 
 ## Privacy
 
@@ -71,9 +93,9 @@ everyone with access to that knowledge base can read it. Deleting a recording in
 ## For developers
 
 - `aegis/plaud/client.py` sign-in (OAuth 2.1 with PKCE and dynamic registration) and reading, `abruf.py` fetching, `arten.py` the kinds,
-  `auswerten.py` what is made of them,
+  `auswerten.py` what is made of them, `themen.py` topics,
   `store.py` data, `telegram.py`; tools in `aegis/agent/plaud_tools.py`, API in `aegis/routers/plaud.py`.
 - Plaud has two kinds of accounts with different tools. `Reader` finds out which one it is.
-- Tests: `tests/test_plaud.py` and `node e2e/aufnahmen.mjs` (screenshots 1640–1649 and 1660–1664) run against a stand-in (`tests/plaud_server.py`).
+- Tests: `tests/test_plaud.py`, `tests/test_plaud_themen.py` and `node e2e/aufnahmen.mjs` (screenshots 1640–1649, 1660–1664 and 1670–1673) run against a stand-in (`tests/plaud_server.py`).
   The sign-in and the older kind of account were also checked against Plaud's published server (`@plaud-ai/mcp` 0.3.20) with made-up data. A
   real Plaud account and the newer kind of account have not been tried yet.

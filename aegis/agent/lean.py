@@ -97,7 +97,7 @@ CATEGORIES = {  # kurz halten: der Katalog steht in jeder Anfrage
     "OSINT": "Firmen, Domains, Personen prüfen, Tiefenrecherche",
     "WhatsApp": "Kontakte, Chats, Entwürfe",
     "E-Mails": "Mails vom Rechner, Rechnungen, Aufgaben aus Mails, Antworten vorformulieren",
-    "Aufnahmen": "Plaud-Rekorder: Mitschriften von Gesprächen, Besprechungen, Aufgaben daraus",
+    "Aufnahmen": "Plaud-Rekorder: Mitschriften von Gesprächen, Besprechungen, Aufgaben daraus, geordnet nach Themen",
     "Desktop": "Mac/PC bedienen: Bildschirmfoto, Programme öffnen, tippen, klicken (nur mit Erlaubnis)",
     "Server": "Server-Skills: hinterlegte Befehle auf gespeicherten Servern ausführen",
     "Konnektoren": "Gmail, Slack, Notion, GitHub, Home Assistant, Webhooks, eigene APIs",
@@ -130,7 +130,7 @@ TRIGGERS = {
              r"durchforst|sanktion",
     "WhatsApp": r"whatsapp|kontakt|nachricht|schreib\w* (?:mir |an )|entwurf|chat mit",
     "Aufnahmen": r"plaud|aufnahme|aufgenommen|mitschrift|mitschnitt|rekorder|transkript|besprechung|meeting|protokoll\w* (?:vom|von der|zum) |"
-                 r"besprochen|gespräch vom|telefonat|gesprächsnotiz|diktier",
+                 r"besprochen|gespräch vom|telefonat|gesprächsnotiz|diktier|gedankendiagramm|mind-?map|gedanken (?:sortier|ordne)",
     "E-Mails": r"e-?mails?\b|\bmails?\b|postfach|posteingang|rechnung|mahnung|apple mail|outlook|thunderbird|"
                r"\bbezahlt\b|überweis|vorformulier|(?:be)?antwort\w* (?:\w+ ){0,3}(?:auf|an)\b|zurückschreib|weiterleit",
     "Kommunikation": r"telegram|e-?mail|schick\w* .* an|sende",

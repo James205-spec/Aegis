@@ -5,6 +5,18 @@ itself; Mac and PC fetch it from the Pi – or, without a server, from GitHub �
 [Updates](docs/builds.md)). There is no GitHub build.
 The entries up to 0.82.2 are short summaries.
 
+## 0.166.0 – 2026-12-25
+
+### Recordings: topics with a mind map
+
+- **Recordings about the same project or subject come together in one folder** by themselves. New ones join after they have been fetched.
+- **A mind map puts the thoughts in order:** branches, thoughts and open questions from all recordings of the topic. A tap opens the
+  recording at that place.
+- **Next steps:** suggestions drawn from what was said; one click puts one or all of them on the task board.
+- Rename topics, make your own, choose the recordings, dissolve a folder. Ægis respects what you have decided.
+- Also in the chat, in Telegram (`/aufnahmen topics`), in the search everywhere and as a PDF. New setting: *Bring recordings together into
+  topics* (on).
+
 ## 0.165.0 – 2026-12-25
 
 ### Recordings: to-dos, calls and meetings

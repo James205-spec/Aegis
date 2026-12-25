@@ -19,7 +19,8 @@ if TYPE_CHECKING:
 
 WAITING, READY, WITHOUT, DELETED = "wartet", "fertig", "ohne_text", "geloescht"
 TASK_STATUS = ("offen", "erledigt", "verworfen")
-_LIST = ("id, title, started_at, seconds, status, summary, short, marks, seen, analysed_by, created_at, kind, "
+_LIST = ("id, title, started_at, seconds, status, summary, short, marks, seen, analysed_by, created_at, kind, topic_id, "
+         "(SELECT name FROM recording_topics x WHERE x.id = r.topic_id) AS topic, "
          "(SELECT count(*) FROM recording_tasks t WHERE t.recording_id = r.id AND t.status = 'offen') AS open_tasks")
 
 
@@ -150,9 +151,15 @@ def row(core: "Core", user: dict, rec_id: str) -> dict:
     return found
 
 
+def brief(rec: dict) -> dict:
+    """The few facts a topic shows about a recording."""
+    return {key: rec[key] for key in ("id", "title", "started_at", "seconds", "kind", "status")}
+
+
 def _out(rec: dict) -> dict:
     return {"id": rec["id"], "title": rec["title"], "started_at": rec["started_at"], "seconds": rec["seconds"], "status": rec["status"],
-            "preview": rec["short"], "kind": rec["kind"], "seen": bool(rec["seen"]), "open_tasks": rec["open_tasks"], "marks": len(json.loads(rec["marks"] or "[]"))}
+            "preview": rec["short"], "kind": rec["kind"], "seen": bool(rec["seen"]), "open_tasks": rec["open_tasks"], "topic_id": rec["topic_id"] if rec["topic"] else "", "topic": rec["topic"] or "",
+            "marks": len(json.loads(rec["marks"] or "[]"))}
 
 
 def listing(core: "Core", user: dict, query: str = "", limit: int = 40, offset: int = 0, kind: str = "") -> dict:
@@ -191,10 +198,11 @@ def detail(core: "Core", user: dict, rec_id: str) -> dict:
     if not rec["seen"]:
         core.db.x("UPDATE recordings SET seen = 1 WHERE id = ?", (rec_id,))
     found = tasks(core, user, rec_id=rec_id, status="")
+    topic = core.db.val("SELECT name FROM recording_topics WHERE id = ?", (rec["topic_id"],)) or ""
     return {"id": rec["id"], "title": rec["title"], "started_at": rec["started_at"], "seconds": rec["seconds"], "status": rec["status"],
             "summary": rec["summary"], "summary_by": rec["summary_by"], "segments": json.loads(rec["segments"] or "[]"), "marks": json.loads(rec["marks"] or "[]"),
             "analysed": rec["analysed"], "analysed_by": rec["analysed_by"], "tasks": found, "kind": rec["kind"], "kind_by": rec["kind_by"],
-            "kind_why": rec["kind_why"], "report": json.loads(rec["report"] or "{}"),
+            "kind_why": rec["kind_why"], "topic_id": rec["topic_id"] if topic else "", "topic": topic, "report": json.loads(rec["report"] or "{}"),
             "open_tasks": sum(t["status"] == "offen" for t in found)}
 
 
@@ -203,8 +211,9 @@ def delete(core: "Core", user: dict, rec_id: str) -> None:
     rec = row(core, user, rec_id)
     with core.db.tx():
         core.db.x("DELETE FROM recording_tasks WHERE recording_id = ?", (rec_id,))
-        core.db.x("UPDATE recordings SET title = '', segments = '[]', body = '', summary = '', short = '', marks = '[]', report = '{}', kind_why = '', status = ?, "
+        core.db.x("UPDATE recordings SET title = '', segments = '[]', body = '', summary = '', short = '', marks = '[]', report = '{}', kind_why = '', topic_id = '', status = ?, "
                   "again = 0, updated_at = ? WHERE id = ?", (DELETED, now(), rec_id))
+        topic_changed(core, rec["topic_id"])
     core.audit("aufnahme_geloescht", rec["title"], user)
 
 
@@ -294,6 +303,20 @@ def keep_report(core: "Core", rec_id: str, kind: str, why: str, report: dict) ->
     """What Ægis made of the recording. A kind the user has chosen stays, whatever the model thinks."""
     core.db.x("UPDATE recordings SET kind = ?, kind_why = ?, report = ?, updated_at = ? WHERE id = ? AND (kind_by != 'nutzer' OR kind = ?)",
               (kind, why, json.dumps(report, ensure_ascii=False), now(), rec_id, kind))
+
+
+def topic_changed(core: "Core", *topic_ids: str) -> None:
+    """Recordings came, went or were read again: the thoughts have to be put in order anew. A topic Ægis made and that is empty goes."""
+    for topic_id in filter(None, topic_ids):
+        core.db.x("DELETE FROM recording_topics WHERE id = ? AND made_by = 'aegis' AND NOT EXISTS (SELECT 1 FROM recordings WHERE topic_id = ?)",
+                  (topic_id, topic_id))
+        core.db.x("UPDATE recording_topics SET fresh = 0, updated_at = ? WHERE id = ?", (now(), topic_id))
+
+
+def read_again(core: "Core", rec_id: str) -> None:
+    """After an analysis: look again which topic it belongs to, or put its topic in order."""
+    core.db.x("UPDATE recordings SET sorted = 0 WHERE id = ? AND topic_id = ''", (rec_id,))
+    topic_changed(core, core.db.val("SELECT topic_id FROM recordings WHERE id = ?", (rec_id,)))
 
 
 def set_tasks(core: "Core", user: dict, rec_id: str, found: list[dict], by: str) -> list[dict]:

@@ -56,9 +56,9 @@
 .k-notiz { --kind: var(--series-4); }
 .rec-kindbar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin-top: 10px; }
 .rec-kindbar small { color: var(--text-3); font-size: 13px; }
-.rec-kindchip { cursor: pointer; }
+.rec-kindchip, .topic-chip { cursor: pointer; }
 .rec-kindchip > .icon:first-child { color: var(--kind); }
-.rec-kindchip > .icon:last-child { transform: rotate(90deg); }
+:is(.rec-kindchip, .topic-chip) > .icon:last-child { transform: rotate(90deg); }
 .rec-tools { display: flex; align-items: center; gap: 12px; }
 .rec-tools .rec-search { flex: 1; min-width: 0; }
 .rec-filter { flex: none; }

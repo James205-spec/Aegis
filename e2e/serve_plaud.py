@@ -1,6 +1,7 @@
 """Starts Ægis for the browser test of the recordings page (e2e/aufnahmen.mjs).
 
-A stand-in plays Plaud's server (tests/plaud_server.py), a scripted model tells to-dos, calls and meetings apart and reads them. ``POST /e2e/zustimmen`` plays the user who
+A stand-in plays Plaud's server (tests/plaud_server.py), a scripted model tells to-dos, calls and meetings apart and reads them, and puts
+those about the same project into one topic. ``POST /e2e/zustimmen`` plays the user who
 agrees on Plaud's page and returns the address Plaud sends the browser to; ``POST /e2e/neu`` records one more conversation. No network
 needed. With ``AEGIS_E2E_ENGLISH=1`` the conversations are English, for the pictures in the docs.
 """
@@ -40,7 +41,7 @@ def when(days: float, hour: float) -> int:
 
 
 DE = {
-    "titles": ["Umbau Lagerhalle: Planung", "Telefonat Spedition", "Jour fixe Team", "Idee für das Café", "Gespräch auf dem Parkplatz", "Heute erledigen"],
+    "titles": ["Umbau Lagerhalle: Planung", "Telefonat Spedition", "Jour fixe Team", "Gespräch auf dem Parkplatz", "Heute erledigen"],
     "talk": [("Robin", "Guten Morgen Henrik, schön, dass es klappt. Fangen wir mit dem Boden an."),
              ("Henrik", "Der Boden muss als Erstes raus. Darunter ist die alte Leitung, die wir nicht überbauen dürfen."),
              ("Henrik", "Ich schicke dir bis Montag das Angebot für den neuen Boden."),
@@ -79,11 +80,41 @@ DE = {
     "why": {"todo": "Eine Person zählt eigene Erledigungen auf", "anruf": "Jemand meldet sich mit Firma und „am Apparat“",
             "besprechung": "Drei Personen planen gemeinsam den Umbau", "notiz": "Eigene Gedanken ohne Erledigungen"},
     "short": ["Emre bestätigt die Abholung am Donnerstag um 9 Uhr. Rampe 2 bleibt bis 11 Uhr frei.",
-              "Die neuen Kassenzeiten gelten ab Januar. Greta übernimmt die Einarbeitung der beiden Aushilfen.",
-              "Ein kleines Café im vorderen Teil der Halle, mit Blick auf den Hafen und eigener Röstung."],
-    "more": "Rückruf Steuerberaterin"}
+              "Die neuen Kassenzeiten gelten ab Januar. Greta übernimmt die Einarbeitung der beiden Aushilfen."],
+    "more": "Rückruf Steuerberaterin",
+    # Three recordings about the café: (title, days ago, hour, is a call, lines)
+    "cafe": [("Idee für das Café", 5, 20.2, False, ["Mir ist was eingefallen. Im vorderen Teil der Halle könnte ein kleines Café rein, mit Blick auf den Hafen.",
+                                                    "Die Röstung soll man vom Tresen aus sehen, das gibt es hier noch nirgends.", "Vielleicht zwanzig Plätze, mehr nicht."]),
+             ("Café, noch ein paar Gedanken", 3, 7.6, False, ["Noch mal zum Café. Morgens kommen die Leute aus den Büros nebenan, also muss es ab halb acht offen sein.",
+                                                              "Kuchen könnten wir von der Bäckerei Lindner nehmen, statt selbst zu backen.",
+                                                              "Ich weiß noch nicht, ob wir für zwanzig Plätze eine eigene Toilette brauchen."]),
+             ("Anruf Hausverwaltung", 2, 11, True, ["Hausverwaltung Nordhafen, Behrens am Apparat.", "Robin Falk, guten Tag. Es geht um ein Café in unserer Halle.",
+                                                    "Grundsätzlich geht das. Sie brauchen dafür eine Nutzungsänderung vom Bauamt.", "Wie lange dauert so was?",
+                                                    "Rechnen Sie mit drei Monaten.", "Dann kümmere ich mich gleich im Januar darum. Auf Wiederhören."])],
+    "fire": ("Nachtrag zum Umbau", ["Für den Umbau noch: Der Brandschutzprüfer hat erst in der zweiten Januarwoche Zeit.", "Bis dahin sollte der Grundriss mit den Fluchtwegen fertig sein."]),
+    "cafe_note": ["Ein kleines Café im vorderen Teil der Halle, mit Blick auf den Hafen und eigener Röstung.",
+                  "Früh öffnen für die Büros nebenan, Kuchen von der Bäckerei Lindner.", "Ein Café in der Halle ist möglich, braucht aber eine Nutzungsänderung."],
+    "topics_made": [("Café in der Halle", "Ein kleines Café mit eigener Röstung im vorderen Teil der Halle."), ("Umbau Lagerhalle", "Der Umbau der Lagerhalle ab Februar.")],
+    "cafe_state": "Im vorderen Teil der Halle soll ein kleines Café mit eigener Röstung entstehen. Die Hausverwaltung ist einverstanden, es fehlt aber "
+                  "die Nutzungsänderung vom Bauamt. Die dauert etwa drei Monate.",
+    "cafe_map": [("Ort und Größe", [("Es liegt im vorderen Teil der Halle, mit Blick auf den Hafen.", "Im vorderen Teil der Halle könnte ein kleines Café rein"),
+                                    ("Etwa zwanzig Plätze reichen.", "Vielleicht zwanzig Plätze")]),
+                 ("Genehmigung", [("Die Hausverwaltung ist grundsätzlich einverstanden.", "Grundsätzlich geht das"),
+                                  ("Das Bauamt muss eine Nutzungsänderung genehmigen.", "Sie brauchen dafür eine Nutzungsänderung vom Bauamt"),
+                                  ("Das dauert etwa drei Monate.", "Rechnen Sie mit drei Monaten")]),
+                 ("Angebot", [("Die Röstung ist vom Tresen aus zu sehen.", "Die Röstung soll man vom Tresen aus sehen"),
+                              ("Kuchen kommt von der Bäckerei Lindner.", "Kuchen könnten wir von der Bäckerei Lindner nehmen")]),
+                 ("Gäste", [("Morgens kommen die Leute aus den Büros nebenan.", "Morgens kommen die Leute aus den Büros nebenan"),
+                            ("Es öffnet schon um halb acht.", "also muss es ab halb acht offen sein")])],
+    "cafe_open": [("Braucht das Café mit zwanzig Plätzen eine eigene Toilette?", "ob wir für zwanzig Plätze eine eigene Toilette brauchen")],
+    "cafe_steps": [("Nutzungsänderung beim Bauamt beantragen", "Dann kümmere ich mich gleich im Januar darum"),
+                   ("Bäckerei Lindner nach Kuchenpreisen fragen", "Kuchen könnten wir von der Bäckerei Lindner nehmen"),
+                   ("Beim Bauamt klären, ob eine eigene Toilette nötig ist", "ob wir für zwanzig Plätze eine eigene Toilette brauchen")],
+    "fire_state": "Der Umbau beginnt im Februar mit dem Boden. Der Brandschutzprüfer kommt in der zweiten Januarwoche und braucht den Grundriss.",
+    "fire_map": [("Boden", [("Der alte Boden kommt zuerst raus.", "Der Boden muss als Erstes raus"), ("Darunter liegt eine Leitung, die frei bleiben muss.", "Darunter ist die alte Leitung")]),
+                 ("Brandschutz", [("Der Prüfer hat ab der zweiten Januarwoche Zeit.", "Der Brandschutzprüfer hat erst in der zweiten Januarwoche Zeit")])]}
 EN = {
-    "titles": ["Warehouse conversion: planning", "Call with the carrier", "Team weekly", "Idea for the café", "Talk in the car park", "To do today"],
+    "titles": ["Warehouse conversion: planning", "Call with the carrier", "Team weekly", "Talk in the car park", "To do today"],
     "talk": [("Alex", "Good morning Henry, glad this works out. Let’s start with the floor."),
              ("Henry", "The floor has to go first. The old pipe runs underneath, and we can’t build over it."),
              ("Henry", "I’ll send you the quote for the new floor by Monday."),
@@ -122,9 +153,38 @@ EN = {
     "why": {"todo": "One person lists their own errands", "anruf": "Somebody answers with their company’s name",
             "besprechung": "Three people plan the conversion together", "notiz": "Own thoughts without errands"},
     "short": ["Emre confirms the pickup on Thursday at 9. Ramp 2 stays free until 11.",
-              "The new till hours apply from January. Greta trains the two temporary staff.",
-              "A small café in the front part of the hall, with a view of the harbour and its own roast."],
-    "more": "Tax adviser called back"}
+              "The new till hours apply from January. Greta trains the two temporary staff."],
+    "more": "Tax adviser called back",
+    "cafe": [("Idea for the café", 5, 20.2, False, ["I just had an idea. A small café could go into the front part of the hall, with a view of the harbour.",
+                                                    "You should be able to see the roasting from the counter, nobody here does that yet.", "Maybe twenty seats, no more."]),
+             ("Café, a few more thoughts", 3, 7.6, False, ["About the café again. In the morning people come from the offices next door, so it has to open at half past seven.",
+                                                           "We could get the cakes from Lindner’s bakery instead of baking ourselves.",
+                                                           "I don’t know yet whether we need our own toilet for twenty seats."]),
+             ("Call with the property manager", 2, 11, True, ["Northport Property Management, Behrens speaking.", "Alex Falk, good morning. It’s about a café in our hall.",
+                                                              "In principle that works. You need a change-of-use permit from the building authority.", "How long does that take?",
+                                                              "Count on three months.", "Then I’ll take care of it right in January. Goodbye."])],
+    "fire": ("One more thing about the conversion", ["About the conversion: the fire safety inspector is only free in the second week of January.", "The floor plan with the escape routes should be ready by then."]),
+    "cafe_note": ["A small café in the front part of the hall, with a view of the harbour and its own roast.",
+                  "Open early for the offices next door, cakes from Lindner’s bakery.", "A café in the hall is possible but needs a change-of-use permit."],
+    "topics_made": [("Café in the hall", "A small café with its own roast in the front part of the hall."), ("Warehouse conversion", "The conversion of the warehouse from February.")],
+    "cafe_state": "A small café with its own roast is planned in the front part of the hall. The property manager agrees, but the change-of-use permit is "
+                  "still missing. It takes about three months.",
+    "cafe_map": [("Place and size", [("It is in the front part of the hall, with a view of the harbour.", "A small café could go into the front part of the hall"),
+                                     ("About twenty seats are enough.", "Maybe twenty seats")]),
+                 ("Permit", [("The property manager agrees in principle.", "In principle that works"),
+                             ("The building authority has to permit the change of use.", "You need a change-of-use permit from the building authority"),
+                             ("That takes about three months.", "Count on three months")]),
+                 ("Offer", [("Guests see the roasting from the counter.", "You should be able to see the roasting from the counter"),
+                            ("The cakes come from Lindner’s bakery.", "We could get the cakes from Lindner’s bakery")]),
+                 ("Guests", [("In the morning people come from the offices next door.", "In the morning people come from the offices next door"),
+                             ("It opens at half past seven.", "so it has to open at half past seven")])],
+    "cafe_open": [("Does a café with twenty seats need its own toilet?", "whether we need our own toilet for twenty seats")],
+    "cafe_steps": [("Apply for the change-of-use permit", "Then I’ll take care of it right in January"),
+                   ("Ask Lindner’s bakery about cake prices", "We could get the cakes from Lindner’s bakery"),
+                   ("Ask the building authority whether a toilet is required", "whether we need our own toilet for twenty seats")],
+    "fire_state": "The conversion starts in February with the floor. The fire safety inspector comes in the second week of January and needs the floor plan.",
+    "fire_map": [("Floor", [("The old floor comes out first.", "The floor has to go first"), ("A pipe runs underneath and has to stay clear.", "The old pipe runs underneath")]),
+                 ("Fire safety", [("The inspector is free from the second week of January.", "the fire safety inspector is only free in the second week of January")])]}
 TEXT = EN if ENGLISH else DE
 
 
@@ -147,12 +207,14 @@ def recordings() -> list[dict]:
     said = TEXT["talk"][0][0]
     call = [(2000 + i * 5000, who, text) for i, (who, text) in enumerate(TEXT["call"])]
     own = [(1000 + i * 6000, said, text) for i, (text, _) in enumerate(TEXT["own"])]
+    cafe = [recording(f"c{n}", title, when(days, hour), 4, [(1000 + i * 6000, "" if not call else ("Behrens", said)[i % 2], text) for i, text in enumerate(spoken)], TEXT["cafe_note"][n])
+            for n, (title, days, hour, call, spoken) in enumerate(TEXT["cafe"])]
     return [
         recording("a1", titles[0], when(0, 0.2), 24, lines, TEXT["summary"], [(10000, TEXT["marks"][0]), (62000, TEXT["marks"][1])]),
         recording("a2", titles[1], when(1, 16.5), 6, call, short[0]),
         recording("a3", titles[2], when(1, 9), 96, [(0, said, short[1])], short[1]),
-        recording("a4", titles[3], when(5, 20.2), 3, [(0, said, short[2])], short[2]),
-        recording("a5", titles[4], when(0, 0.1), 2), recording("a7", titles[5], when(0, 0.25), 1, own)]
+        *cafe, recording("a8", TEXT["fire"][0], when(2, 18.5), 1, [(i * 7000, "", text) for i, text in enumerate(TEXT["fire"][1])], TEXT["fire"][1][0]),
+        recording("a5", titles[3], when(0, 0.1), 2), recording("a7", titles[4], when(0, 0.25), 1, own)]
 
 
 def main() -> None:
@@ -164,7 +226,25 @@ def main() -> None:
 
     async def ask(core, target, messages, temperature=0.1):
         text = messages[0]["content"]
-        kind = "todo" if TEXT["own"][1][0] in text else "anruf" if TEXT["call"][0][1] in text else "notiz" if TEXT["short"][2] in text else "besprechung"
+        if "<aufnahmen>" in text:  # which recordings belong together?
+            marks = {line.split("„")[1].split("“ (")[0]: line.split(":")[0] for line in text.split("<aufnahmen>")[1].split("</aufnahmen>")[0].strip().splitlines()}
+            groups = [[title for title, *_ in TEXT["cafe"]], [TEXT["titles"][0], TEXT["fire"][0]]]
+            return json.dumps({"themen": [{"thema": name, "worum": about, "aufnahmen": [marks[t] for t in titles if t in marks]}
+                                                       for (name, about), titles in zip(TEXT["topics_made"], groups)]}), "Demo"
+        if "<aufnahme nummer" in text:  # put the thoughts in order
+            points = lambda items: [{"text": t, "aufnahme": "A1", "zitat": quote} for t, quote in items]  # noqa: E731
+            which = "cafe" if TEXT["cafe"][0][4][0] in text else "fire"
+            return json.dumps({"stand": TEXT[f"{which}_state"], "aeste": [{"titel": title, "punkte": points(items)} for title, items in TEXT[f"{which}_map"]],
+                               "offen": points(TEXT.get(f"{which}_open", [])), "schritte": points(TEXT.get(f"{which}_steps", []))}), "Demo"
+        cafe = next((n for n, (*_, spoken) in enumerate(TEXT["cafe"]) if spoken[0] in text), None)
+        if cafe is not None:
+            kind = "anruf" if TEXT["cafe"][cafe][3] else "notiz"
+            if text.startswith("Ordne eine Tonaufnahme"):
+                return json.dumps({"grund": TEXT["why"][kind], "art": kind}), "Demo"
+            return json.dumps({"worum": TEXT["cafe_note"][cafe], "aufgaben": []}), "Demo"
+        if TEXT["fire"][1][0] in text:
+            return json.dumps({"art": "notiz", "grund": TEXT["why"]["notiz"], "worum": TEXT["fire"][1][0], "aufgaben": []}), "Demo"
+        kind = "todo" if TEXT["own"][1][0] in text else "anruf" if TEXT["call"][0][1] in text else "besprechung"
         if text.startswith("Ordne eine Tonaufnahme"):
             return json.dumps({"grund": TEXT["why"][kind], "art": kind}), "Demo"
         quoted = lambda points: [{"text": t, "zitat": quote} for t, quote in points if quote in text]  # noqa: E731

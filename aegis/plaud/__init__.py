@@ -2,7 +2,10 @@
 
 * ``client.py`` – sign-in and reading over Plaud's official, read-only connection (Plaud MCP, OAuth)
 * ``store.py``  – connection, recordings and tasks in the encrypted database, private to each user
-* ``abruf.py``  – fetching in the background, finding tasks, progress
+* ``abruf.py``  – fetching in the background, progress, notifications
+* ``arten.py``  – which kind of recording it is: own to-dos, call, meeting, note
+* ``auswerten.py`` – what comes out of it: call note, minutes, tasks with their quotes
+* ``themen.py`` – topics: recordings that belong together, with a mind map and next steps
 * ``telegram.py`` – the command /aufnahmen
 """
 from __future__ import annotations

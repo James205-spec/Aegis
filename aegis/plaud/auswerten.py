@@ -79,7 +79,11 @@ def _words(text: str) -> list[str]:
     return re.findall(r"\w+", text.lower())
 
 
-class _Places:
+_OPEN = re.compile(r"\b(ob|wei(ß|ss) (ich )?(noch )?nicht|wissen (wir )?(immer )?(noch )?nicht|unklar|unsicher|offen|klären|geklärt|frage|fragen|überlegen|vertagen|"
+                   r"vertagt|später|beim nächsten mal|whether|if|don.?t know|not sure|unclear|open|question|figure out|find out|later|next time)\b", re.I)
+
+
+class Places:
     """Finds a quote in the transcript, whatever its punctuation and even across several speakers' lines."""
 
     def __init__(self, segments: list[dict]):
@@ -89,6 +93,12 @@ class _Places:
             words.append(_words(seg["t"]))
         self.text = " " + "".join(w + " " for line in words for w in line)
         self.names = f" {' '.join(_words(' '.join({seg['w'] for seg in segments})))}{self.text}"
+
+    def asks(self, quote: str) -> bool:
+        """Is something asked or left open at that place? Models like to add questions of their own to a quote that asks nothing."""
+        at = self.text.find(" " + " ".join(_words(quote)) + " ")
+        said = self.segments[max(0, bisect_right(self.starts, at) - 1)]["t"] if at >= 0 else ""
+        return "?" in quote + said or bool(_OPEN.search(quote))
 
     def knows(self, name: str) -> bool:
         """Does somebody of that name speak, or is the name mentioned?"""
@@ -124,7 +134,7 @@ def _due(value: object, day: dt.date) -> str | None:
     return due.isoformat() if day <= due <= day + dt.timedelta(days=730) else None
 
 
-def _line(value: object, limit: int) -> str:
+def line(value: object, limit: int) -> str:
     return " ".join(str(value or "").split())[:limit] if isinstance(value, (str, int, float)) else ""
 
 
@@ -136,13 +146,13 @@ def _is_me(name: str, me: str) -> bool:
     return bool(set(_words(name)) & {word for word in _words(me) if len(word) > 2})
 
 
-def _tasks(raw: object, places: _Places, day: dt.date, kind: str, me: str) -> list[dict]:
+def _tasks(raw: object, places: Places, day: dt.date, kind: str, me: str) -> list[dict]:
     """``me``: the user's name. Notes to oneself are short ("Milch kaufen"), so there two words are enough."""
     out = []
     for item in raw if isinstance(raw, list) else []:
         if not isinstance(item, dict):
             continue
-        title, quote, who = _line(item.get("titel"), 160), _line(item.get("zitat"), 400), _line(item.get("person"), 80)
+        title, quote, who = line(item.get("titel"), 160), line(item.get("zitat"), 400), line(item.get("person"), 80)
         if not _SPEAKER.fullmatch(who) and not places.knows(who):
             who = ""  # "unknown person (delivery service)"
         at = places.find(quote, 1 if kind == arten.TODO else 3)
@@ -154,22 +164,23 @@ def _tasks(raw: object, places: _Places, day: dt.date, kind: str, me: str) -> li
     return out
 
 
-def _points(raw: object, places: _Places, quoted: bool) -> list[dict]:
-    """Statements of one section. With ``quoted`` only those whose quote is in the transcript, together with their time."""
+def _points(raw: object, places: Places, quoted: bool, asked: bool = False) -> list[dict]:
+    """Statements of one section, or open questions (``asked``). With ``quoted`` only those whose quote is in the transcript, together with their time."""
     out = []
     for item in raw if isinstance(raw, list) else []:
-        text = _line(item.get("text") if isinstance(item, dict) else item, 400)
-        at = places.find(_line(item.get("zitat"), 400)) if quoted and isinstance(item, dict) else None
-        if text and (at is not None or not quoted):
-            out.append({"t": text} | ({"s": at} if quoted else {}))
+        text = line(item.get("text") if isinstance(item, dict) else item, 400)
+        quote = line(item.get("zitat"), 400) if quoted and isinstance(item, dict) else ""
+        at = places.find(quote) if quote else None
+        if text and (at is not None or not quoted) and (not asked or places.asks(quote)):
+            out.append({"t": text} | ({"s": at, "q": quote} if quoted else {}))
     return out
 
 
-def _people(raw: object, places: _Places, me: str) -> list[str]:
+def _people(raw: object, places: Places, me: str) -> list[str]:
     """Names that really occur, as a speaker or in what was said."""
     out: list[str] = []
     for item in raw if isinstance(raw, list) else []:
-        name = _line(item, 80)
+        name = line(item, 80)
         if places.knows(name) and not _is_me(name, me) and not _SPEAKER.fullmatch(name) \
                 and name.lower() not in [n.lower() for n in out]:
             out.append(name)
@@ -193,7 +204,7 @@ def _prompt(kind: str, rec: dict, day: dt.date, me: str, part: str, text: str) -
                          name=me or "Nutzer", fields="\n".join(fields), rule=OWN if kind == arten.TODO else AGREED, shape=shape, text=text)
 
 
-async def _json(core: "Core", model: tuple[str, str], prompt: str) -> dict:
+async def ask_json(core: "Core", model: tuple[str, str], prompt: str) -> dict:
     """The model's answer. Not JSON: ask once more, then an empty one."""
     for _ in range(2):
         try:
@@ -201,6 +212,23 @@ async def _json(core: "Core", model: tuple[str, str], prompt: str) -> dict:
         except ValueError:
             continue
     return {}
+
+
+async def _read(core: "Core", model: tuple[str, str], kind: str, rec: dict, day: dt.date, me: str, parts: list[str], places: Places) -> dict:
+    """Asks for what belongs to this kind, part by part, and brings the answers together."""
+    about, people, tasks, answered = [], [], [], False
+    sections: dict[str, list[dict]] = {key: [] for key in arten.SECTIONS[kind]}
+    for number, part in enumerate(parts, 1):
+        data = await ask_json(core, model, _prompt(kind, rec, day, me, f"Teil {number} von {len(parts)}" if len(parts) > 1 else "der Text", part))
+        answered = answered or bool(data)
+        about += [text] if (text := line(data.get("worum"), 800)) else []
+        people += data["mit"] if isinstance(data.get("mit"), list) else []
+        for key, (_, quoted, _) in arten.SECTIONS[kind].items():
+            sections[key] += _points(data.get(key), places, quoted, asked=key == "offen")[:12]
+        tasks += _tasks(data.get("aufgaben"), places, day, kind, me)
+    if len(about) > 1 and kind != arten.TODO:
+        about = [line((await ask_json(core, model, MERGE.format(text="\n".join(f"- {a}" for a in about)))).get("worum"), 1200) or about[0]]
+    return {"about": about[0] if about and kind != arten.TODO else "", "people": people, "sections": sections, "tasks": tasks, "answered": answered}
 
 
 async def run(core: "Core", user: dict, rec_id: str) -> list[dict]:
@@ -214,36 +242,29 @@ async def run(core: "Core", user: dict, rec_id: str) -> list[dict]:
         raise PlaudError("Dafür braucht Ægis ein Sprachmodell (Einstellungen → Modelle & Anbieter).")
     day = dt.datetime.fromtimestamp(rec["started_at"] or rec["created_at"]).date()
     me = user["name"] or ""
-    parts, places = _parts(segments)[:MAX_PARTS], _Places(segments)
-    about, people, tasks, answered = [], [], [], False
+    parts, places = _parts(segments)[:MAX_PARTS], Places(segments)
     try:
         with usage.area("aufnahmen"):
             kind, why = (rec["kind"], "") if rec["kind_by"] == "nutzer" and rec["kind"] in arten.KINDS else \
                 await arten.classify(core, user, model, rec, segments)
-            sections: dict[str, list[dict]] = {key: [] for key in arten.SECTIONS[kind]}
-            for number, part in enumerate(parts, 1):
-                data = await _json(core, model, _prompt(kind, rec, day, me, f"Teil {number} von {len(parts)}" if len(parts) > 1 else "der Text", part))
-                answered = answered or bool(data)
-                about += [text] if (text := _line(data.get("worum"), 800)) else []
-                people += data["mit"] if isinstance(data.get("mit"), list) else []
-                for key, (_, quoted, _) in arten.SECTIONS[kind].items():
-                    sections[key] += _points(data.get(key), places, quoted)[:12]
-                tasks += _tasks(data.get("aufgaben"), places, day, kind, me)
-            if len(about) > 1 and kind != arten.TODO:
-                about = [_line((await _json(core, model, MERGE.format(text="\n".join(f"- {a}" for a in about)))).get("worum"), 1200) or about[0]]
+            found = await _read(core, model, kind, rec, day, me, parts, places)
+            if kind == arten.TODO and found["answered"] and not found["tasks"] and rec["kind_by"] != "nutzer":
+                kind, why = arten.NOTE, ""  # nothing to do in it after all
+                found = await _read(core, model, kind, rec, day, me, parts, places)
     except LLMError as exc:
         raise PlaudError(str(exc), 502) from exc
-    report = {"worum": about[0] if about and kind != arten.TODO else "", "mit": _people(people, places, me),
-              "teile": [{"art": key, "punkte": points[:30]} for key, points in sections.items() if points]}
-    empty = not (report["worum"] or report["teile"] or tasks)
+    tasks = found["tasks"]
+    report = {"worum": found["about"], "mit": _people(found["people"], places, me),
+              "teile": [{"art": key, "punkte": points[:30]} for key, points in found["sections"].items() if points]}
     store.keep_report(core, rec_id, kind, why, report)
-    if empty and (kind != arten.TODO or not answered):
+    if not (report["worum"] or report["teile"] or tasks) and (kind != arten.TODO or not found["answered"]):
         raise Useless()
     points = [report["worum"]] if report["worum"] else [f"- {t['title']}" for t in tasks]
     points += [f"- {p['t']}" for part in report["teile"][:1] for p in part["punkte"][:6]]
     if points:
         store.keep_summary(core, rec_id, "\n".join(points), model[1])
     open_tasks = store.set_tasks(core, user, rec_id, tasks[:MAX_TASKS], model[1])
+    store.read_again(core, rec_id)
     if kind == arten.TODO and core.get_bool("plaud_auto_board") and store.row(core, user, rec_id)["kind"] == kind \
             and day >= dt.date.today() - dt.timedelta(days=AUTO_BOARD_DAYS):
         store.all_to_board(core, user, rec_id, auto=True)

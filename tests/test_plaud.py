@@ -376,7 +376,8 @@ CALL = [(0, "Speaker 1", "Spedition Hansen, Petersen am Apparat."), (3000, "Spea
 CALL_FOUND = {"worum": "Die Abholung am Freitag kostet mehr.", "mit": ["Petersen (Spedition Hansen)"],
               "absprachen": [{"text": "Die Abholung kostet 80 Euro mehr.", "zitat": "Das kostet achtzig Euro mehr. Einverstanden."},
                              {"text": "Es gibt zehn Prozent Rabatt.", "zitat": "Sie bekommen zehn Prozent Rabatt."}, "ohne Zitat"],
-              "offen": [{"text": "Wann der Fahrer kommt, ist offen.", "zitat": "Wann kommt der Fahrer genau"}],
+              "offen": [{"text": "Wann der Fahrer kommt, ist offen.", "zitat": "Wann kommt der Fahrer genau"},
+                        {"text": "Unklar ist, wer bezahlt.", "zitat": "Das kostet achtzig Euro mehr"}],  # a question of the model's own
               "aufgaben": [{"titel": "Uhrzeit durchgeben", "person": "Petersen", "fuer_mich": False, "zitat": "ich melde mich morgen"},
                            {"titel": "Papiere fertig machen", "person": "Speaker 2", "fuer_mich": True, "zitat": "Dann mache ich die Papiere fertig"}]}
 MEET_FOUND = {**FOUND, "themen": ["Der Umbau beginnt mit dem Boden."], "beschluesse": [{"text": "Die Druckerei macht neue Schilder.", "zitat": "rufe ich die Druckerei an"}], "offen": []}
@@ -423,8 +424,8 @@ def test_every_kind_becomes_something_of_its_own(ready, three):
     assert all(t["todo_id"] and t["mine"] and not t["person"] for t in todo["tasks"]) and not todo["report"].get("worum")
     # A call: what was agreed, what stayed open, who does what. The tasks wait for the user's yes.
     assert call["report"] == {"worum": "Die Abholung am Freitag kostet mehr.", "mit": ["Petersen (Spedition Hansen)"], "teile": [
-        {"art": "absprachen", "punkte": [{"t": "Die Abholung kostet 80 Euro mehr.", "s": 9000}]},
-        {"art": "offen", "punkte": [{"t": "Wann der Fahrer kommt, ist offen.", "s": 12000}]}]}
+        {"art": "absprachen", "punkte": [{"t": "Die Abholung kostet 80 Euro mehr.", "s": 9000, "q": "Das kostet achtzig Euro mehr. Einverstanden."}]},
+        {"art": "offen", "punkte": [{"t": "Wann der Fahrer kommt, ist offen.", "s": 12000, "q": "Wann kommt der Fahrer genau"}]}]}
     assert [(t["title"], t["person"], t["mine"], t["todo_id"]) for t in call["tasks"]] == [
         ("Uhrzeit durchgeben", "Petersen", False, None), ("Papiere fertig machen", "", True, None)]
     # A meeting: minutes. "Robin" is the user, so that task is theirs.
@@ -518,6 +519,15 @@ def test_a_useless_guess_never_fills_the_board(ready, monkeypatch, lines, kind):
     core.set("plaud_ai_enabled", "1")
     connect(core, user, PlaudServer([talk(lines=lines)]))
     assert store.listing(core, user)["items"][0]["kind"] == kind
+
+
+def test_to_dos_without_anything_to_do_are_a_note(ready, monkeypatch):
+    core, user = ready
+    think(monkeypatch, {"worum": "Ein schöner Tag am See.", "aufgaben": []}, kind="todo")
+    core.set("plaud_ai_enabled", "1")
+    connect(core, user, PlaudServer([talk(lines=[(0, "", "Heute war ein schöner Tag am See.")], summary="")]))
+    rec = store.detail(core, user, store.listing(core, user)["items"][0]["id"])
+    assert rec["kind"] == "notiz" and rec["report"]["worum"] == "Ein schöner Tag am See."
 
 
 def test_weekdays_come_with_a_calendar():

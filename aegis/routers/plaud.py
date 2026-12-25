@@ -14,7 +14,7 @@ from starlette.background import BackgroundTask
 from .. import netguard, servertext
 from ..core import Core
 from ..deps import current_user, get_core, optional_user
-from ..plaud import PlaudError, SignInNeeded, abruf, arten, auswerten, client, store
+from ..plaud import PlaudError, SignInNeeded, abruf, arten, auswerten, client, store, themen
 from ..rag.store import KnowledgeError
 
 router = APIRouter(prefix="/api/aufnahmen", tags=["aufnahmen"])
@@ -46,13 +46,27 @@ class KindBody(BaseModel):
     art: str = Field(..., max_length=20)
 
 
+class TopicBody(BaseModel):
+    """``thema``: id, "" = none. ``neu``: name of a new topic."""
+    thema: str = Field("", max_length=40)
+    neu: str = Field("", max_length=200)
+
+
+class NameBody(BaseModel):
+    name: str = Field(..., max_length=200)
+
+
+class StepBody(BaseModel):
+    schritt: str = Field("", max_length=40)
+
+
 class KnowledgeBody(BaseModel):
     kb_id: str
 
 
 @router.get("")
-def listing(q: str = "", offset: int = 0, art: str = "", user: dict = Depends(plaud_user), core: Core = Depends(get_core)):
-    return store.listing(core, user, q[:200], 40, offset, art[:20])
+def listing(q: str = "", offset: int = 0, art: str = "", limit: int = 40, user: dict = Depends(plaud_user), core: Core = Depends(get_core)):
+    return store.listing(core, user, q[:200], limit, offset, art[:20])
 
 
 @router.get("/stand")
@@ -150,6 +164,84 @@ def to_board(task_id: str, user: dict = Depends(plaud_user), core: Core = Depend
         raise _fail(exc) from exc
 
 
+# --- Topics ----------------------------------------------------------------------------------------------------------------
+@router.get("/themen")
+def topics(user: dict = Depends(plaud_user), core: Core = Depends(get_core)):
+    return themen.listing(core, user)
+
+
+@router.post("/themen")
+def new_topic(body: NameBody, user: dict = Depends(plaud_user), core: Core = Depends(get_core)):
+    try:
+        return themen.detail(core, user, themen.create(core, user, body.name))
+    except PlaudError as exc:
+        raise _fail(exc) from exc
+
+
+@router.get("/themen/{topic_id}")
+def topic(topic_id: str, user: dict = Depends(plaud_user), core: Core = Depends(get_core)):
+    try:
+        return themen.detail(core, user, topic_id)
+    except PlaudError as exc:
+        raise _fail(exc) from exc
+
+
+@router.patch("/themen/{topic_id}")
+def rename_topic(topic_id: str, body: NameBody, user: dict = Depends(plaud_user), core: Core = Depends(get_core)):
+    try:
+        themen.rename(core, user, topic_id, body.name)
+    except PlaudError as exc:
+        raise _fail(exc) from exc
+    return {"ok": True}
+
+
+@router.delete("/themen/{topic_id}")
+def dissolve_topic(topic_id: str, user: dict = Depends(plaud_user), core: Core = Depends(get_core)):
+    try:
+        themen.dissolve(core, user, topic_id)
+    except PlaudError as exc:
+        raise _fail(exc) from exc
+    return {"ok": True}
+
+
+@router.post("/themen/{topic_id}/ordnen")
+async def order_topic(topic_id: str, user: dict = Depends(plaud_user), core: Core = Depends(get_core)):
+    try:
+        return await themen.order(core, user, topic_id)
+    except PlaudError as exc:
+        raise _fail(exc) from exc
+
+
+@router.patch("/themen/{topic_id}/schritte/{step_id}")
+def change_step(topic_id: str, step_id: str, body: TaskBody, user: dict = Depends(plaud_user), core: Core = Depends(get_core)):
+    try:
+        themen.set_step(core, user, topic_id, step_id, body.status)
+    except PlaudError as exc:
+        raise _fail(exc) from exc
+    return {"ok": True}
+
+
+@router.post("/themen/{topic_id}/board")
+def steps_to_board(topic_id: str, body: StepBody, user: dict = Depends(plaud_user), core: Core = Depends(get_core)):
+    try:
+        return {"anzahl": themen.step_to_board(core, user, topic_id, body.schritt)}
+    except PlaudError as exc:
+        raise _fail(exc) from exc
+
+
+@router.get("/themen/{topic_id}/pdf")
+def topic_pdf(topic_id: str, user: dict = Depends(plaud_user), core: Core = Depends(get_core)):
+    from ..agent.documents import markdown_to_pdf
+
+    try:
+        found = themen.detail(core, user, topic_id)
+    except PlaudError as exc:
+        raise _fail(exc) from exc
+    name = store.file_name({"started_at": None, "title": found["name"]}, "pdf")
+    return Response(markdown_to_pdf(themen.markdown(found), found["name"]), media_type="application/pdf",
+                    headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}"})
+
+
 # --- One recording ---------------------------------------------------------------------------------------------------------
 @router.get("/{rec_id}")
 def detail(rec_id: str, user: dict = Depends(plaud_user), core: Core = Depends(get_core)):
@@ -188,6 +280,15 @@ async def set_kind(rec_id: str, body: KindBody, user: dict = Depends(plaud_user)
             except PlaudError as exc:
                 problem = str(exc)
         return store.detail(core, user, rec_id) | {"problem": problem}
+    except PlaudError as exc:
+        raise _fail(exc) from exc
+
+
+@router.post("/{rec_id}/thema")
+def set_topic(rec_id: str, body: TopicBody, user: dict = Depends(plaud_user), core: Core = Depends(get_core)):
+    try:
+        themen.put(core, user, rec_id, themen.create(core, user, body.neu) if body.neu.strip() else body.thema)
+        return store.detail(core, user, rec_id)
     except PlaudError as exc:
         raise _fail(exc) from exc
 

@@ -1,6 +1,6 @@
 // Browser test of the recordings page (aegis/plaud, js/views/aufnahmen.js): connecting Plaud, list, kinds (own to-dos, calls, meetings),
-// search, one recording with sound, tasks, disconnecting, phone and light look.
-//   node e2e/aufnahmen.mjs   → screenshots 1640–1649 and 1660–1664
+// topics with a mind map, search, one recording with sound, tasks, disconnecting, phone and light look.
+//   node e2e/aufnahmen.mjs   → screenshots 1640–1649, 1660–1664 and 1670–1673
 // A stand-in plays Plaud (e2e/serve_plaud.py). No network needed.
 import { spawn } from 'node:child_process';
 import { mkdtempSync, mkdirSync } from 'node:fs';
@@ -84,7 +84,7 @@ try {
     assert.match(await plaud.locator('h1').textContent(), /Plaud ist verbunden|Plaud is connected/);
     await plaud.close();
     await page.locator('.overlay').waitFor({ state: 'detached' });
-    await page.waitForFunction(() => document.querySelectorAll('.rec-row').length === 6 && document.querySelectorAll('.rec-tasks .rec-task').length === 4);
+    await page.waitForFunction(() => document.querySelectorAll('.rec-row').length === 9 && document.querySelectorAll('.rec-tasks .rec-task').length === 4);
     await calm(page);
     await shot('1642-recordings-list');
   });
@@ -92,7 +92,7 @@ try {
   await step('a new recording arrives', async () => {
     assert.ok((await context.request.post(`${BASE}/e2e/neu`)).ok());
     await page.locator('.rec-strip .btn').click();
-    await page.waitForFunction(() => document.querySelectorAll('.rec-row').length === 7);
+    await page.waitForFunction(() => document.querySelectorAll('.rec-row').length === 10);
   });
 
   await step('own to-dos are on the task board by themselves', async () => {
@@ -109,8 +109,9 @@ try {
   await step('filter by kind', async () => {
     await page.goto(`${BASE}/#/aufnahmen`);
     await page.locator('.rec-filter button[data-kind=anruf]').click();
-    await page.waitForFunction(() => document.querySelectorAll('.rec-row').length === 1);
+    await page.waitForFunction(() => document.querySelectorAll('.rec-row').length === 2);
     assert.equal(await page.locator('.rec-filter button').count(), 5);
+    assert.equal(await page.locator('.topic-list').isVisible(), false);
     await shot('1661-recordings-filter');
   });
 
@@ -136,19 +137,69 @@ try {
     await page.locator('.rec-points.p-absprachen').waitFor();
     await calm(page);
     await page.goto(`${BASE}/#/aufnahmen`);
-    await page.waitForFunction(() => document.querySelectorAll('.rec-row').length === 7);
+    await page.waitForFunction(() => document.querySelectorAll('.rec-row').length === 10);
+  });
+
+  await step('recordings about the same thing are one topic, with a mind map', async () => {
+    assert.equal(await page.locator('.topic-card').count(), 2);
+    await page.locator('.topic-card').filter({ hasText: 'Café' }).click();
+    await page.locator('.map-branch').nth(4).waitFor();
+    assert.equal(await page.locator('.map-leaf').count(), 10);
+    await page.waitForFunction(() => document.querySelectorAll('.map-lines path').length === 15);
+    await shot('1670-topic-mind-map');
+    // every line ends at its thought, also after the window has changed
+    const loose = () => page.evaluate(() => {
+      const map = document.querySelector('.map').getBoundingClientRect();
+      const ends = [...document.querySelectorAll('.map-lines path')].map((path) => { const p = path.getPointAtLength(path.getTotalLength()); return [map.left + p.x, map.top + p.y]; });
+      return [...document.querySelectorAll('.map-leaf')].filter((leaf) => { const r = leaf.getBoundingClientRect(); return !ends.some(([x, y]) => x > r.left - 3 && x < r.right + 3 && y > r.top && y < r.bottom); }).length;
+    });
+    assert.equal(await loose(), 0);
+    await page.setViewportSize({ width: 1000, height: 940 });
+    await page.waitForTimeout(300);
+    assert.equal(await loose(), 0);
+    await page.setViewportSize({ width: 1480, height: 940 });
+    await page.waitForTimeout(300);
+  });
+
+  await step('next steps go to the board, the topic can be renamed and gets another recording', async () => {
+    const steps = page.locator('.rec-tasks').first();
+    await steps.scrollIntoViewIfNeeded();
+    await shot('1671-topic-next-steps');
+    await steps.locator('.rec-task .btn.small').first().click();
+    await steps.locator('.rec-task.is-board').waitFor();
+    await page.locator('.rec-head .icon-btn').click();
+    await page.locator('.action-row').first().click();
+    await page.locator('.modal input').fill('Hafencafé');
+    await page.locator('.modal .btn.primary').click();
+    await page.waitForFunction(() => document.querySelector('h1').textContent === 'Hafencafé');
+    await page.locator('.topic-recordings .btn').click();
+    await page.locator('.topic-pick').filter({ hasText: ENGLISH ? 'weekly' : 'Jour fixe' }).click();
+    await shot('1672-topic-choose-recordings');
+    await page.locator('.modal .btn.primary').click();
+    await page.waitForFunction(() => document.querySelectorAll('.topic-recordings .rec-row').length === 4);
+    await page.locator('.topic-stand .btn').click();
+    await page.locator('.topic-stand .btn').waitFor({ state: 'detached' });
+    const pdf = await context.request.get(`${BASE}/api/aufnahmen/themen/${page.url().split('/').pop()}/pdf`);
+    assert.equal((await pdf.body()).subarray(0, 4).toString(), '%PDF');
+    await page.locator('.topic-recordings .rec-row').filter({ hasText: ENGLISH ? 'weekly' : 'Jour fixe' }).click();
+    await page.locator('.topic-chip').click();
+    await page.locator('.action-row.danger').click();
+    await page.waitForFunction(() => /Kein Thema|No topic/.test(document.querySelector('.topic-chip').textContent));
+    await calm(page);
+    await page.goto(`${BASE}/#/aufnahmen`);
+    await page.waitForFunction(() => document.querySelectorAll('.rec-row').length === 10);
   });
 
   await step('search', async () => {
     await page.locator('.rec-search input').fill(ENGLISH ? 'escape' : 'fluchtwegen');
-    await page.waitForFunction(() => document.querySelectorAll('.rec-row').length === 1);
+    await page.waitForFunction(() => document.querySelectorAll('.rec-row').length === 2);
     assert.equal(await page.locator('.rec-tasks').isVisible(), false);
     await page.locator('.rec-search input').fill('');
-    await page.waitForFunction(() => document.querySelectorAll('.rec-row').length === 7);
+    await page.waitForFunction(() => document.querySelectorAll('.rec-row').length === 10);
   });
 
   await step('one recording: the sound jumps to a line', async () => {
-    await rows().filter({ hasText: ENGLISH ? 'conversion' : 'Umbau' }).click();
+    await rows().filter({ hasText: ENGLISH ? 'conversion: planning' : 'Umbau Lagerhalle: Planung' }).click();
     await page.locator('.rec-turn').first().waitFor();
     assert.equal(await page.locator('.rec-points.p-beschluesse li').count(), 2);
     await shot('1643-recording');
@@ -167,7 +218,7 @@ try {
     await page.locator('.rec-task.is-erledigt').waitFor();
     assert.equal(await page.locator('.rec-task.is-board').count(), 1);
     const todos = await (await context.request.get(`${BASE}/api/todos`)).json();
-    assert.equal((todos.todos || todos.items || todos).length, 4);
+    assert.equal((todos.todos || todos.items || todos).length, 5);
     await page.goto(`${BASE}/#/aufnahmen`);
     await page.waitForFunction(() => document.querySelectorAll('.rec-tasks .rec-task').length === 2);
   });
@@ -194,7 +245,7 @@ try {
     await page.emulateMedia({ colorScheme: 'light' });
     await page.goto(`${BASE}/#/aufnahmen`);
     await rows().first().waitFor();
-    await rows().filter({ hasText: ENGLISH ? 'conversion' : 'Umbau' }).click();
+    await rows().filter({ hasText: ENGLISH ? 'conversion: planning' : 'Umbau Lagerhalle: Planung' }).click();
     await page.locator('.rec-turn').first().waitFor();
     await shot('1646-recording-light');
   });
@@ -208,7 +259,7 @@ try {
       await rows(p).first().waitFor();
       await fits(p);
       await shot(`1647-recordings-phone-${colorScheme}`, p);
-      await rows(p).filter({ hasText: ENGLISH ? 'conversion' : 'Umbau' }).click();
+      await rows(p).filter({ hasText: ENGLISH ? 'conversion: planning' : 'Umbau Lagerhalle: Planung' }).click();
       await p.locator('.rec-turn').first().waitFor();
       await fits(p);
       await shot(`1648-recording-phone-${colorScheme}`, p);
@@ -226,6 +277,13 @@ try {
       assert.ok(player.y >= bar.y + bar.height - 1 && player.width > 350, 'the player hides under the header bar');
       await p.evaluate(() => document.querySelector('.rec-player audio').pause());
       await shot(`1649-recording-phone-transcript-${colorScheme}`, p);
+      await p.goto(`${BASE}/#/aufnahmen`);
+      await p.locator('.topic-card').first().waitFor();
+      await p.locator('.topic-card').filter({ hasText: 'Café' }).or(p.locator('.topic-card').filter({ hasText: 'Hafencafé' })).first().click();
+      await p.locator('.map-leaf').first().waitFor();
+      await fits(p);
+      await p.locator('.map-core').evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 120));
+      await shot(`1673-topic-phone-${colorScheme}`, p);
       await phone.close();
     }
   });
@@ -236,7 +294,7 @@ try {
     await page.locator('.rec-head .icon-btn').click();
     await page.locator('.action-row.danger').click();
     await page.locator('.modal .btn.danger').click();
-    await page.waitForFunction(() => document.querySelectorAll('.rec-row').length === 6);
+    await page.waitForFunction(() => document.querySelectorAll('.rec-row').length === 9);
     await page.locator('.rec-strip .icon-btn').click();
     await page.locator('.action-row.danger').click();
     await page.locator('.rec-switch .switch').click();

@@ -280,6 +280,9 @@ SETTINGS: dict[str, Setting] = {
     "plaud_auto_board": Setting("1", kind="bool", group="aufnahmen", label="Eigene To-dos gleich ins Aufgaben-Board",
                                 help="An: Was du dir selbst als To-do diktierst, steht sofort im Aufgaben-Board. Aufgaben aus Telefonaten und "
                                      "Besprechungen bleiben Vorschläge."),
+    "plaud_topics": Setting("1", kind="bool", group="aufnahmen", label="Aufnahmen zu Themen zusammenführen",
+                            help="An: Aufnahmen zum selben Projekt oder Gesprächsthema kommen von selbst in einen Ordner. Ægis ordnet die Gedanken "
+                                 "darin als Gedankendiagramm und schlägt nächste Schritte vor."),
     "plaud_ai_model": Setting("", group="aufnahmen", label="Modell für Aufnahmen",
                               help="Leer: das Standardmodell des Chats, z. B. mistral:mistral-small-latest. Im Lokal-Modus liest das "
                                    "lokale Modell."),
@@ -631,9 +634,11 @@ class Core:
         if columns and "winter" not in columns:  # Winter look (0.161.0)
             self.db.x("ALTER TABLE ui_prefs ADD COLUMN winter TEXT NOT NULL DEFAULT 'an'")
         columns = {row["name"] for row in self.db.q("PRAGMA table_info(recordings)")}
-        for name, default in (("kind", "''"), ("kind_by", "''"), ("kind_why", "''"), ("report", "'{}'")):
-            if columns and name not in columns:  # Kinds of recordings (0.165.0): to-dos, call, meeting, note
+        for name, default in (("kind", "''"), ("kind_by", "''"), ("kind_why", "''"), ("report", "'{}'"), ("topic_id", "''"), ("topic_by", "''")):
+            if columns and name not in columns:  # Kinds of recordings (0.165.0), topics (0.166.0)
                 self.db.x(f"ALTER TABLE recordings ADD COLUMN {name} TEXT NOT NULL DEFAULT {default}")
+        if columns and "sorted" not in columns:
+            self.db.x("ALTER TABLE recordings ADD COLUMN sorted INTEGER NOT NULL DEFAULT 0")
         columns = {row["name"] for row in self.db.q("PRAGMA table_info(recording_tasks)")}
         for name in ("mine", "auto"):
             if columns and name not in columns:

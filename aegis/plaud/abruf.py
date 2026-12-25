@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 
 from .. import voice
 from ..db import now
-from . import Busy, PlaudError, SignInNeeded, arten, auswerten, client, store
+from . import Busy, PlaudError, SignInNeeded, arten, auswerten, client, store, themen
 
 if TYPE_CHECKING:
     from ..core import Core
@@ -174,7 +174,9 @@ async def _fetch(core: "Core", user: dict, row: dict) -> dict:
             store.later(core, rec | {"status": store.READY}, GIVE_UP_AFTER)
     store.state(core, row["id"], done=0, total=0, more=len(todo) == PER_RUN)
     await _analyse(core, user)
+    topics = await themen.update(core, user)
     _tell(core, user, done, first)
+    _tell_topics(core, user, topics)
     return {"neu": new, "gelesen": len(done), "wartet": store.stats(core, user)["waiting"]}
 
 
@@ -203,6 +205,14 @@ def _tell(core: "Core", user: dict, ids: list[str], first: bool) -> None:
     for rec_id in ids:
         rec = store.row(core, user, rec_id)
         core.notify(user["id"], _headline(rec, store.tasks(core, user, rec_id=rec_id, status="")), f"#/aufnahmen/{rec_id}")
+
+
+def _tell_topics(core: "Core", user: dict, ids: list[str]) -> None:
+    if len(ids) > 2:
+        core.notify(user["id"], f"Ægis hat deine Aufnahmen zu {len(ids)} Themen zusammengeführt.", "#/aufnahmen")
+        return
+    for topic in (t for t in themen.listing(core, user) if t["id"] in ids):
+        core.notify(user["id"], f"Neues Thema: {topic['name']} ({topic['recordings']} Aufnahmen)", f"#/aufnahmen/thema/{topic['id']}")
 
 
 def _headline(rec: dict, tasks: list[dict]) -> str:

@@ -173,6 +173,10 @@ def search(core: "Core", user: dict, query: str, groups: list[str] | None = None
             text = row["summary"] if any(w in row["summary"].lower() for w in words) else row["body"]
             add("aufnahmen", row["title"] or "Aufnahme", text, f"#/aufnahmen/{row['id']}", row["started_at"] or row["created_at"])
 
+        where, args = _like(["name", "about", "overview"], words)
+        for row in db.q(f"SELECT id, name, about, updated_at FROM recording_topics WHERE user_id = ? AND {where} ORDER BY updated_at DESC LIMIT ?", (uid, *args, limit)):
+            add("aufnahmen", f"Thema: {row['name']}", row["about"], f"#/aufnahmen/thema/{row['id']}", row["updated_at"])
+
     if "netz" in wanted:
         where, args = _like(["k.name", "k.aliases", "k.summary", "f.texts"], words)
         for row in db.q("SELECT k.id, k.name, k.summary, k.updated_at, f.texts FROM netz_knoten k LEFT JOIN (SELECT node_id, "
