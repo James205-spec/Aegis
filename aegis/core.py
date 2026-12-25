@@ -274,9 +274,12 @@ SETTINGS: dict[str, Setting] = {
                                   "Zusammenfassungen, ändert bei Plaud aber nichts."),
     "plaud_interval_min": Setting("15", kind="int", group="aufnahmen", label="Abstand zwischen zwei Abrufen (Minuten)",
                                   help="So oft fragt Ægis bei Plaud nach neuen Aufnahmen. Mindestens 5."),
-    "plaud_ai_enabled": Setting("1", kind="bool", group="aufnahmen", label="Aufgaben mit KI erkennen",
-                                help="Ein Sprachmodell liest neue Mitschriften, findet Aufgaben und schreibt eine Zusammenfassung, wenn "
-                                     "Plaud keine hat. Dazu geht die Mitschrift an den KI-Anbieter (oder an das lokale Modell)."),
+    "plaud_ai_enabled": Setting("1", kind="bool", group="aufnahmen", label="Aufnahmen mit KI auswerten",
+                                help="Ein Sprachmodell erkennt, ob du dir To-dos diktierst, telefonierst oder in einer Besprechung sitzt, "
+                                     "findet Aufgaben und schreibt Gesprächsnotiz oder Protokoll. Dazu geht die Mitschrift an den KI-Anbieter (oder an das lokale Modell)."),
+    "plaud_auto_board": Setting("1", kind="bool", group="aufnahmen", label="Eigene To-dos gleich ins Aufgaben-Board",
+                                help="An: Was du dir selbst als To-do diktierst, steht sofort im Aufgaben-Board. Aufgaben aus Telefonaten und "
+                                     "Besprechungen bleiben Vorschläge."),
     "plaud_ai_model": Setting("", group="aufnahmen", label="Modell für Aufnahmen",
                               help="Leer: das Standardmodell des Chats, z. B. mistral:mistral-small-latest. Im Lokal-Modus liest das "
                                    "lokale Modell."),
@@ -627,6 +630,14 @@ class Core:
             self.db.x("ALTER TABLE ui_prefs ADD COLUMN sprache TEXT NOT NULL DEFAULT ''")
         if columns and "winter" not in columns:  # Winter look (0.161.0)
             self.db.x("ALTER TABLE ui_prefs ADD COLUMN winter TEXT NOT NULL DEFAULT 'an'")
+        columns = {row["name"] for row in self.db.q("PRAGMA table_info(recordings)")}
+        for name, default in (("kind", "''"), ("kind_by", "''"), ("kind_why", "''"), ("report", "'{}'")):
+            if columns and name not in columns:  # Kinds of recordings (0.165.0): to-dos, call, meeting, note
+                self.db.x(f"ALTER TABLE recordings ADD COLUMN {name} TEXT NOT NULL DEFAULT {default}")
+        columns = {row["name"] for row in self.db.q("PRAGMA table_info(recording_tasks)")}
+        for name in ("mine", "auto"):
+            if columns and name not in columns:
+                self.db.x(f"ALTER TABLE recording_tasks ADD COLUMN {name} INTEGER NOT NULL DEFAULT 0")
         columns = {row["name"] for row in self.db.q("PRAGMA table_info(netz_kanten)")}
         if columns and "quelle" not in columns:  # Knowledge graph from WhatsApp chats (0.158.0)
             self.db.x("ALTER TABLE netz_kanten ADD COLUMN quelle TEXT NOT NULL DEFAULT ''")

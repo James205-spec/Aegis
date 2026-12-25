@@ -456,7 +456,7 @@ export async function renderSettings(main, query) {
           h('div', { class: 'form-row' }, control('smtp_user'), control('smtp_from')), keyLink('smtp_password'))));
     } else if (tab === 'aufnahmen') {
       content.append(h('section', { class: 'panel glass' }, h('h3', {}, 'Plaud'), h('p', { class: 'muted' }, t('rec.settingsText')),
-        h('div', { class: 'form' }, control('plaud_enabled'), control('plaud_interval_min'), control('plaud_ai_enabled'), control('plaud_ai_model')),
+        h('div', { class: 'form' }, control('plaud_enabled'), control('plaud_interval_min'), control('plaud_ai_enabled'), control('plaud_auto_board'), control('plaud_ai_model')),
         h('div', {}, h('a', { class: 'btn', href: '#/aufnahmen' }, icon('mic', 16), t('rec.openPage')))));
     } else if (tab === 'server') {
       renderServerTab(content).catch((error) => content.append(h('p', { class: 'form-error' }, error.message)));

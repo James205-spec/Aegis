@@ -843,7 +843,8 @@
       "Alles": "All"
     },
     "#/aufnahmen": {
-      "Mitschrift": "Transcript"
+      "Mitschrift": "Transcript",
+      "Protokoll": "Minutes"
     }
   }
 }

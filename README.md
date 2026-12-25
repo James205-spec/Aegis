@@ -151,8 +151,8 @@ of every area: **[docs/setup.md](docs/setup.md)**.
 - **E-mail** from Apple Mail, Outlook or Thunderbird on your Mac/PC: invoices and tasks extracted, an inbox with search,
   drafts in your style – sent only by you.
 - **Tasks** (kanban with assignees and due dates), **scheduled jobs**, “My day” and a daily briefing.
-- **Recordings from a Plaud recorder:** transcripts and summaries arrive by themselves, are searchable, and Ægis finds the tasks in
-  them, each with the quote it rests on ([details](docs/plaud.md)).
+- **Recordings from a Plaud recorder:** Ægis tells your own to-dos, phone calls and meetings apart. To-dos go to the task board, a
+  call becomes a call note, a meeting becomes minutes, each point with the quote it rests on ([details](docs/plaud.md)).
 - **WhatsApp agent:** from your *own* exported chats – who you have not heard from in a while, your writing style, drafts
   in your style on request (Ægis never sends). Optional **well-being** self-check, only for yourself.
 - **AI radar:** new models from the providers, Hugging Face, GitHub and blogs – checked every minute, pushed to your phone.

@@ -5,6 +5,23 @@ itself; Mac and PC fetch it from the Pi – or, without a server, from GitHub �
 [Updates](docs/builds.md)). There is no GitHub build.
 The entries up to 0.82.2 are short summaries.
 
+## 0.165.0 – 2026-12-25
+
+### Recordings: to-dos, calls and meetings
+
+- **Ægis recognises what a recording is:** your own to-dos, a phone call, a meeting or a note – from what is said, not only from the number
+  of speakers.
+- **Something useful comes out of each:** to-dos you dictate go straight to the task board; a call becomes a call note (agreed, left open);
+  a meeting becomes minutes (topics, decisions, open points); a note gets its key points. Tasks from calls and meetings stay
+  suggestions, yours apart from those of others.
+- **Correct the kind with one tap**, in the chat or in Telegram (`/aufnahmen 1 call`). Ægis reads the recording again, takes back to-dos it
+  had put on the board by mistake and learns from the correction.
+- **Nothing made up:** agreements, decisions, open points and tasks need a quote that is really in the transcript.
+- Filter by kind, PDF of call notes and minutes, notifications that say what became of a recording.
+- Recordings from the last 30 days are sorted by themselves after the update. New setting: *Put your own to-dos on the task board right
+  away* (on).
+- Weekdays (“until Tuesday”) are now looked up in a calendar instead of being left to the model.
+
 ## 0.164.1 – 2026-12-24
 
 - **New address on GitHub:** the repository is now at [James205-spec/Aegis](https://github.com/James205-spec/Aegis). Updates,

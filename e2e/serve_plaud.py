@@ -1,6 +1,6 @@
 """Starts Ægis for the browser test of the recordings page (e2e/aufnahmen.mjs).
 
-A stand-in plays Plaud's server (tests/plaud_server.py), a scripted model finds the tasks. ``POST /e2e/zustimmen`` plays the user who
+A stand-in plays Plaud's server (tests/plaud_server.py), a scripted model tells to-dos, calls and meetings apart and reads them. ``POST /e2e/zustimmen`` plays the user who
 agrees on Plaud's page and returns the address Plaud sends the browser to; ``POST /e2e/neu`` records one more conversation. No network
 needed. With ``AEGIS_E2E_ENGLISH=1`` the conversations are English, for the pictures in the docs.
 """
@@ -30,7 +30,7 @@ from tests.plaud_server import PlaudServer, recording  # noqa: E402
 
 ENGLISH = os.environ.get("AEGIS_E2E_ENGLISH") == "1"
 LONG = int(os.environ.get("AEGIS_E2E_LINES") or 0)  # so many extra lines, to measure a very long transcript
-WEEKDAY = time.strftime("%Y-%m-%d", time.localtime(time.time() + 4 * 86400))
+WEEKDAY = time.strftime("%Y-%m-%d", time.localtime(time.time() + (7 - time.localtime().tm_wday) * 86400))  # next Monday
 
 
 def when(days: float, hour: float) -> int:
@@ -40,7 +40,7 @@ def when(days: float, hour: float) -> int:
 
 
 DE = {
-    "titles": ["Umbau Lagerhalle: Planung", "Telefonat Spedition", "Jour fixe Team", "Idee für das Café", "Gespräch auf dem Parkplatz"],
+    "titles": ["Umbau Lagerhalle: Planung", "Telefonat Spedition", "Jour fixe Team", "Idee für das Café", "Gespräch auf dem Parkplatz", "Heute erledigen"],
     "talk": [("Robin", "Guten Morgen Henrik, schön, dass es klappt. Fangen wir mit dem Boden an."),
              ("Henrik", "Der Boden muss als Erstes raus. Darunter ist die alte Leitung, die wir nicht überbauen dürfen."),
              ("Henrik", "Ich schicke dir bis Montag das Angebot für den neuen Boden."),
@@ -60,12 +60,30 @@ DE = {
     "tasks": [("Angebot für den neuen Boden schicken", "Henrik", WEEKDAY, "Ich schicke dir bis Montag das Angebot für den neuen Boden"),
               ("Grundriss in den gemeinsamen Ordner laden", "Robin", "", "Ich lade den Grundriss heute noch in den gemeinsamen Ordner"),
               ("Lieferung der Regale um eine Woche verschieben", "Mara", "", "Ich rufe die Spedition an und verschiebe die Lieferung um eine Woche")],
+    "topics": ["Zuerst wird der Boden erneuert, weil darunter eine alte Leitung liegt.", "Für den Brandschutz fehlt noch der Grundriss mit den Fluchtwegen.",
+               "Die Regale kommen in der dritten Märzwoche, bis dahin soll der Boden fertig sein."],
+    "decided": [("Der Umbau beginnt im Februar.", "Dann halten wir Februar fest"), ("Das Budget bleibt bei 85.000 Euro.", "Das Budget bleibt bei 85.000 Euro")],
+    "about": "Der Umbau der Lagerhalle ist geplant: Er beginnt im Februar mit dem Boden, danach folgen Brandschutz und Regale.",
+    "own": [("Also, was steht heute an. Ich muss die Rechnung an das Hotel Seeblick schicken.", "Rechnung an das Hotel Seeblick schicken"),
+            ("Dann Kaffeefilter bestellen, zwei Kartons.", "Zwei Kartons Kaffeefilter bestellen"),
+            ("Und Greta wegen der Schichten im Januar fragen.", "Greta wegen der Schichten im Januar fragen")],
+    "call": [("Emre", "Spedition Hansen, Emre am Apparat."), ("Robin", "Hallo, hier ist Robin Falk. Es geht um die Abholung am Donnerstag."),
+             ("Emre", "Ja, wir kommen um neun Uhr an Rampe zwei."), ("Robin", "Es sind vierzehn Paletten geworden, passt das noch?"),
+             ("Emre", "Vierzehn kriegen wir unter, das kostet achtzig Euro mehr."), ("Robin", "Einverstanden. Weißt du schon, welcher Fahrer kommt?"),
+             ("Emre", "Das kann ich noch nicht sagen."), ("Robin", "Gut. Ich mache die Frachtpapiere bis Mittwoch fertig. Auf Wiederhören.")],
+    "agreed": [("Die Abholung ist am Donnerstag um 9 Uhr an Rampe 2.", "wir kommen um neun Uhr an Rampe zwei"),
+               ("Alle vierzehn Paletten kommen mit, das kostet 80 Euro mehr.", "Vierzehn kriegen wir unter, das kostet achtzig Euro mehr")],
+    "open": ("Welcher Fahrer kommt, steht noch nicht fest.", "Weißt du schon, welcher Fahrer kommt"),
+    "call_about": "Die Abholung am Donnerstag ist bestätigt, auch mit zwei Paletten mehr.", "carrier": "Emre (Spedition Hansen)",
+    "papers": ("Frachtpapiere bis Mittwoch fertig machen", "Ich mache die Frachtpapiere bis Mittwoch fertig"),
+    "why": {"todo": "Eine Person zählt eigene Erledigungen auf", "anruf": "Jemand meldet sich mit Firma und „am Apparat“",
+            "besprechung": "Drei Personen planen gemeinsam den Umbau", "notiz": "Eigene Gedanken ohne Erledigungen"},
     "short": ["Emre bestätigt die Abholung am Donnerstag um 9 Uhr. Rampe 2 bleibt bis 11 Uhr frei.",
               "Die neuen Kassenzeiten gelten ab Januar. Greta übernimmt die Einarbeitung der beiden Aushilfen.",
               "Ein kleines Café im vorderen Teil der Halle, mit Blick auf den Hafen und eigener Röstung."],
     "more": "Rückruf Steuerberaterin"}
 EN = {
-    "titles": ["Warehouse conversion: planning", "Call with the carrier", "Team weekly", "Idea for the café", "Talk in the car park"],
+    "titles": ["Warehouse conversion: planning", "Call with the carrier", "Team weekly", "Idea for the café", "Talk in the car park", "To do today"],
     "talk": [("Alex", "Good morning Henry, glad this works out. Let’s start with the floor."),
              ("Henry", "The floor has to go first. The old pipe runs underneath, and we can’t build over it."),
              ("Henry", "I’ll send you the quote for the new floor by Monday."),
@@ -85,6 +103,24 @@ EN = {
     "tasks": [("Send the quote for the new floor", "Henry", WEEKDAY, "I’ll send you the quote for the new floor by Monday"),
               ("Upload the floor plan to the shared folder", "Alex", "", "I’ll upload the floor plan to the shared folder today"),
               ("Move the shelf delivery back by a week", "Mara", "", "I’ll call the carrier and move the delivery back by a week")],
+    "topics": ["The floor comes first, because an old pipe runs underneath.", "Fire safety still needs the floor plan with the escape routes.",
+               "The shelves arrive in the third week of March; the floor should be finished by then."],
+    "decided": [("The conversion starts in February.", "Then February it is"), ("The budget stays as planned.", "The budget stays as planned")],
+    "about": "The warehouse conversion is planned: it starts in February with the floor, then fire safety and the shelves follow.",
+    "own": [("So, what’s on today. I have to send the invoice to the Lakeview Hotel.", "Send the invoice to the Lakeview Hotel"),
+            ("Then order coffee filters, two boxes.", "Order two boxes of coffee filters"),
+            ("And ask Greta about the shifts in January.", "Ask Greta about the shifts in January")],
+    "call": [("Emre", "Hansen Haulage, Emre speaking."), ("Alex", "Hello, this is Alex Falk. I’m calling about the pickup on Thursday."),
+             ("Emre", "Yes, we’ll be at ramp two at nine."), ("Alex", "It’s fourteen pallets now, does that still work?"),
+             ("Emre", "We can fit fourteen, that’s eighty euros more."), ("Alex", "Agreed. Do you know which driver is coming?"),
+             ("Emre", "I can’t say yet."), ("Alex", "Fine. I’ll have the freight papers ready by Wednesday. Goodbye.")],
+    "agreed": [("The pickup is on Thursday at 9 at ramp 2.", "we’ll be at ramp two at nine"),
+               ("All fourteen pallets are collected, for 80 euros more.", "We can fit fourteen, that’s eighty euros more")],
+    "open": ("It isn’t clear yet which driver is coming.", "Do you know which driver is coming"),
+    "call_about": "The pickup on Thursday is confirmed, even with two more pallets.", "carrier": "Emre (Hansen Haulage)",
+    "papers": ("Have the freight papers ready by Wednesday", "I’ll have the freight papers ready by Wednesday"),
+    "why": {"todo": "One person lists their own errands", "anruf": "Somebody answers with their company’s name",
+            "besprechung": "Three people plan the conversion together", "notiz": "Own thoughts without errands"},
     "short": ["Emre confirms the pickup on Thursday at 9. Ramp 2 stays free until 11.",
               "The new till hours apply from January. Greta trains the two temporary staff.",
               "A small café in the front part of the hall, with a view of the harbour and its own roast."],
@@ -109,12 +145,14 @@ def recordings() -> list[dict]:
     lines += [(90000 + i * 4000, "Robin" if i % 3 else "Henrik", f"Satz {i} aus einem sehr langen Gespräch über den Umbau.") for i in range(LONG)]
     titles, short = TEXT["titles"], TEXT["short"]
     said = TEXT["talk"][0][0]
+    call = [(2000 + i * 5000, who, text) for i, (who, text) in enumerate(TEXT["call"])]
+    own = [(1000 + i * 6000, said, text) for i, (text, _) in enumerate(TEXT["own"])]
     return [
         recording("a1", titles[0], when(0, 0.2), 24, lines, TEXT["summary"], [(10000, TEXT["marks"][0]), (62000, TEXT["marks"][1])]),
-        recording("a2", titles[1], when(1, 16.5), 6, [(0, said, short[0])], short[0]),
+        recording("a2", titles[1], when(1, 16.5), 6, call, short[0]),
         recording("a3", titles[2], when(1, 9), 96, [(0, said, short[1])], short[1]),
         recording("a4", titles[3], when(5, 20.2), 3, [(0, said, short[2])], short[2]),
-        recording("a5", titles[4], when(0, 0.1), 2)]
+        recording("a5", titles[4], when(0, 0.1), 2), recording("a7", titles[5], when(0, 0.25), 1, own)]
 
 
 def main() -> None:
@@ -126,8 +164,22 @@ def main() -> None:
 
     async def ask(core, target, messages, temperature=0.1):
         text = messages[0]["content"]
+        kind = "todo" if TEXT["own"][1][0] in text else "anruf" if TEXT["call"][0][1] in text else "notiz" if TEXT["short"][2] in text else "besprechung"
+        if text.startswith("Ordne eine Tonaufnahme"):
+            return json.dumps({"grund": TEXT["why"][kind], "art": kind}), "Demo"
+        quoted = lambda points: [{"text": t, "zitat": quote} for t, quote in points if quote in text]  # noqa: E731
+        me = TEXT["talk"][0][0]
+        if kind == "todo":
+            return json.dumps({"worum": TEXT["own"][0][1], "aufgaben": [{"titel": title, "zitat": said} for said, title in TEXT["own"]]}), "Demo"
+        if kind == "anruf":
+            title, quote = TEXT["papers"]
+            return json.dumps({"worum": TEXT["call_about"], "mit": [TEXT["carrier"]], "absprachen": quoted(TEXT["agreed"]), "offen": quoted([TEXT["open"]]),
+                               "aufgaben": [{"titel": title, "person": me, "zitat": quote}]}), "Demo"
         found = [{"titel": t, "person": who, "faellig": due, "zitat": quote} for t, who, due, quote in TEXT["tasks"] if quote in text]
-        return json.dumps({"kernpunkte": ["…"], "aufgaben": found}), "Demo"
+        if not found:
+            return json.dumps({"worum": next((s for s in TEXT["short"] if s in text), "…"), "aufgaben": []}), "Demo"
+        return json.dumps({"worum": TEXT["about"], "mit": sorted({who for who, _ in TEXT["talk"]}), "themen": TEXT["topics"],
+                           "beschluesse": quoted(TEXT["decided"]), "aufgaben": found}), "Demo"
 
     ai.ask = ask
     auswerten.target = lambda core: ("mistral", "mistral-small-latest")

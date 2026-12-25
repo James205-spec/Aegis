@@ -14,7 +14,7 @@ from starlette.background import BackgroundTask
 from .. import netguard, servertext
 from ..core import Core
 from ..deps import current_user, get_core, optional_user
-from ..plaud import PlaudError, SignInNeeded, abruf, auswerten, client, store
+from ..plaud import PlaudError, SignInNeeded, abruf, arten, auswerten, client, store
 from ..rag.store import KnowledgeError
 
 router = APIRouter(prefix="/api/aufnahmen", tags=["aufnahmen"])
@@ -42,13 +42,17 @@ class TaskBody(BaseModel):
     status: str
 
 
+class KindBody(BaseModel):
+    art: str = Field(..., max_length=20)
+
+
 class KnowledgeBody(BaseModel):
     kb_id: str
 
 
 @router.get("")
-def listing(q: str = "", offset: int = 0, user: dict = Depends(plaud_user), core: Core = Depends(get_core)):
-    return store.listing(core, user, q[:200], 40, offset)
+def listing(q: str = "", offset: int = 0, art: str = "", user: dict = Depends(plaud_user), core: Core = Depends(get_core)):
+    return store.listing(core, user, q[:200], 40, offset, art[:20])
 
 
 @router.get("/stand")
@@ -173,6 +177,30 @@ async def analyse(rec_id: str, user: dict = Depends(plaud_user), core: Core = De
         raise _fail(exc) from exc
 
 
+@router.post("/{rec_id}/art")
+async def set_kind(rec_id: str, body: KindBody, user: dict = Depends(plaud_user), core: Core = Depends(get_core)):
+    """The user corrects the kind; then Ægis reads the recording again that way. Without a model at least the kind is right."""
+    try:
+        rec, problem = store.set_kind(core, user, rec_id, body.art), ""
+        if rec["segments"] != "[]" and core.get_bool("plaud_ai_enabled") and auswerten.target(core):
+            try:
+                await auswerten.run(core, user, rec_id)
+            except PlaudError as exc:
+                problem = str(exc)
+        return store.detail(core, user, rec_id) | {"problem": problem}
+    except PlaudError as exc:
+        raise _fail(exc) from exc
+
+
+@router.post("/{rec_id}/board")
+def recording_to_board(rec_id: str, user: dict = Depends(plaud_user), core: Core = Depends(get_core)):
+    """All open tasks of one recording at once."""
+    try:
+        return {"anzahl": store.all_to_board(core, user, rec_id)}
+    except PlaudError as exc:
+        raise _fail(exc) from exc
+
+
 @router.post("/{rec_id}/verschriften")
 async def transcribe(rec_id: str, user: dict = Depends(plaud_user), core: Core = Depends(get_core)):
     try:
@@ -199,8 +227,24 @@ def as_file(rec_id: str, user: dict = Depends(plaud_user), core: Core = Depends(
     except PlaudError as exc:
         raise _fail(exc) from exc
     name = store.file_name(rec)
-    return Response(store.markdown(rec), media_type="text/markdown; charset=utf-8",
+    return Response(store.markdown(rec, store.report_markdown(core, user, rec)), media_type="text/markdown; charset=utf-8",
                     headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}"})
+
+
+@router.get("/{rec_id}/pdf")
+def as_pdf(rec_id: str, user: dict = Depends(plaud_user), core: Core = Depends(get_core)):
+    """Minutes, call note or note to hand on: without the transcript."""
+    from ..agent.documents import markdown_to_pdf
+
+    try:
+        rec = store.row(core, user, rec_id)
+    except PlaudError as exc:
+        raise _fail(exc) from exc
+    report = store.report_markdown(core, user, rec)
+    if not report and not rec["summary"]:
+        raise HTTPException(422, "Zu dieser Aufnahme gibt es noch kein Ergebnis.")
+    return Response(markdown_to_pdf(store.markdown(rec, report, transcript=False), rec["title"]), media_type="application/pdf",
+                    headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(store.file_name(rec, 'pdf'))}"})
 
 
 @router.get("/{rec_id}/ton")

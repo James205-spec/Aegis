@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 
 from .. import voice
 from ..db import now
-from . import Busy, PlaudError, SignInNeeded, auswerten, client, store
+from . import Busy, PlaudError, SignInNeeded, arten, auswerten, client, store
 
 if TYPE_CHECKING:
     from ..core import Core
@@ -173,22 +173,25 @@ async def _fetch(core: "Core", user: dict, row: dict) -> dict:
         if not data["summary"] and rec["tries"] < 5:  # Plaud writes the summary after the transcript: look again
             store.later(core, rec | {"status": store.READY}, GIVE_UP_AFTER)
     store.state(core, row["id"], done=0, total=0, more=len(todo) == PER_RUN)
-    await _analyse(core, user, done)
+    await _analyse(core, user)
     _tell(core, user, done, first)
     return {"neu": new, "gelesen": len(done), "wartet": store.stats(core, user)["waiting"]}
 
 
-async def _analyse(core: "Core", user: dict, ids: list[str]) -> None:
+async def _analyse(core: "Core", user: dict) -> None:
+    """Everything recent that nobody has looked at yet: new recordings, and those from before Ægis knew kinds of recordings."""
     if not core.get_bool("plaud_ai_enabled") or auswerten.target(core) is None:
         return
-    for rec_id in ids:
-        rec = store.row(core, user, rec_id)
-        if rec["segments"] == "[]" or rec["analysed"] or (rec["started_at"] or now()) < now() - READ_BY_AI_UP_TO:
-            continue
+    for rec in core.db.q("SELECT id FROM recordings WHERE user_id = ? AND status = ? AND kind = '' AND segments != '[]' AND "
+                         "coalesce(started_at, created_at) >= ? ORDER BY started_at DESC LIMIT ?",
+                         (user["id"], store.READY, now() - READ_BY_AI_UP_TO, PER_RUN)):
         try:
-            await auswerten.run(core, user, rec_id)
-        except PlaudError as exc:
+            await auswerten.run(core, user, rec["id"])
+        except auswerten.Useless as exc:
             log.info("Plaud analysis: %s", exc)
+        except PlaudError as exc:  # the model cannot be reached: the rest waits for the next run
+            log.info("Plaud analysis: %s", exc)
+            break
 
 
 def _tell(core: "Core", user: dict, ids: list[str], first: bool) -> None:
@@ -199,11 +202,27 @@ def _tell(core: "Core", user: dict, ids: list[str], first: bool) -> None:
         return
     for rec_id in ids:
         rec = store.row(core, user, rec_id)
-        count = len(store.tasks(core, user, rec_id=rec_id))
-        title = rec["title"] or "ohne Titel"
-        found = f"Neue Aufnahme: {title} ({count} Aufgaben erkannt)" if count > 1 else \
-            f"Neue Aufnahme: {title} (1 Aufgabe erkannt)" if count else f"Neue Aufnahme: {title}"
-        core.notify(user["id"], found, f"#/aufnahmen/{rec_id}")
+        core.notify(user["id"], _headline(rec, store.tasks(core, user, rec_id=rec_id, status="")), f"#/aufnahmen/{rec_id}")
+
+
+def _headline(rec: dict, tasks: list[dict]) -> str:
+    """What came in and what Ægis made of it, in one line."""
+    title, count = rec["title"] or "ohne Titel", sum(t["status"] == "offen" for t in tasks)
+    board = sum(bool(t["todo_id"]) for t in tasks)
+    if rec["kind"] == arten.TODO and board:
+        return f"Neue To-dos: {title} ({board} stehen im Aufgaben-Board)" if board > 1 else f"Neue To-dos: {title} (1 steht im Aufgaben-Board)"
+    if rec["kind"] == arten.TODO:
+        return f"Neue To-dos: {title} ({count} erkannt)" if count else f"Neue To-dos: {title}"
+    if rec["kind"] == arten.CALL:
+        return f"Neues Telefonat: {title} (Gesprächsnotiz und {count} Aufgaben)" if count > 1 else \
+            f"Neues Telefonat: {title} (Gesprächsnotiz und 1 Aufgabe)" if count else f"Neues Telefonat: {title} (Gesprächsnotiz ist fertig)"
+    if rec["kind"] == arten.MEETING:
+        return f"Neue Besprechung: {title} (Protokoll und {count} Aufgaben)" if count > 1 else \
+            f"Neue Besprechung: {title} (Protokoll und 1 Aufgabe)" if count else f"Neue Besprechung: {title} (Protokoll ist fertig)"
+    if rec["kind"] == arten.NOTE and not count:
+        return f"Neue Notiz: {title}"
+    return f"Neue Aufnahme: {title} ({count} Aufgaben erkannt)" if count > 1 else \
+        f"Neue Aufnahme: {title} (1 Aufgabe erkannt)" if count else f"Neue Aufnahme: {title}"
 
 
 # --- Sound ---------------------------------------------------------------------------------------------------------------

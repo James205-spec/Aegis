@@ -130,7 +130,7 @@ TRIGGERS = {
              r"durchforst|sanktion",
     "WhatsApp": r"whatsapp|kontakt|nachricht|schreib\w* (?:mir |an )|entwurf|chat mit",
     "Aufnahmen": r"plaud|aufnahme|aufgenommen|mitschrift|mitschnitt|rekorder|transkript|besprechung|meeting|protokoll\w* (?:vom|von der|zum) |"
-                 r"besprochen|gespräch vom",
+                 r"besprochen|gespräch vom|telefonat|gesprächsnotiz|diktier",
     "E-Mails": r"e-?mails?\b|\bmails?\b|postfach|posteingang|rechnung|mahnung|apple mail|outlook|thunderbird|"
                r"\bbezahlt\b|überweis|vorformulier|(?:be)?antwort\w* (?:\w+ ){0,3}(?:auf|an)\b|zurückschreib|weiterleit",
     "Kommunikation": r"telegram|e-?mail|schick\w* .* an|sende",

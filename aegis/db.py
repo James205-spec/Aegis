@@ -432,6 +432,10 @@ CREATE TABLE IF NOT EXISTS recordings (
     marks TEXT NOT NULL DEFAULT '[]',
     analysed INTEGER NOT NULL DEFAULT 0,
     analysed_by TEXT NOT NULL DEFAULT '',
+    kind TEXT NOT NULL DEFAULT '',        -- todo, anruf, besprechung, notiz; '' = not looked at yet (0.165.0)
+    kind_by TEXT NOT NULL DEFAULT '',     -- 'nutzer' once the user has decided
+    kind_why TEXT NOT NULL DEFAULT '',
+    report TEXT NOT NULL DEFAULT '{}',    -- call note, minutes or note: {"worum", "mit", "teile"}
     seen INTEGER NOT NULL DEFAULT 0,
     again INTEGER NOT NULL DEFAULT 0,
     tries INTEGER NOT NULL DEFAULT 0,
@@ -451,6 +455,8 @@ CREATE TABLE IF NOT EXISTS recording_tasks (
     quote TEXT NOT NULL DEFAULT '',
     status TEXT NOT NULL DEFAULT 'offen',
     todo_id INTEGER REFERENCES todos(id) ON DELETE SET NULL,
+    mine INTEGER NOT NULL DEFAULT 0,      -- the user's own task, not somebody else's
+    auto INTEGER NOT NULL DEFAULT 0,      -- Ægis put it on the board by itself
     created_at REAL NOT NULL,
     updated_at REAL NOT NULL
 );

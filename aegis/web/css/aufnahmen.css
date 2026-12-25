@@ -47,6 +47,37 @@
 .rec-check.on-board { border: 0; color: var(--text-2); cursor: default; }
 .rec-check[aria-checked="true"] { background: var(--accent); border-color: var(--accent); }
 
+/* Kinds */
+.rec-kind { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; color: var(--kind); background: color-mix(in srgb, var(--kind) 17%, transparent); }
+.k-none { --kind: var(--text-3); }
+.k-todo { --kind: var(--series-3); }
+.k-anruf { --kind: var(--series-1); }
+.k-besprechung { --kind: var(--series-5); }
+.k-notiz { --kind: var(--series-4); }
+.rec-kindbar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin-top: 10px; }
+.rec-kindbar small { color: var(--text-3); font-size: 13px; }
+.rec-kindchip { cursor: pointer; }
+.rec-kindchip > .icon:first-child { color: var(--kind); }
+.rec-kindchip > .icon:last-child { transform: rotate(90deg); }
+.rec-tools { display: flex; align-items: center; gap: 12px; }
+.rec-tools .rec-search { flex: 1; min-width: 0; }
+.rec-filter { flex: none; }
+
+/* What Ægis made of it */
+.rec-report p { margin: 0; line-height: 1.55; }
+.rec-report h2 .btn { margin-left: auto; }
+.rec-report h3, .rec-tasks h3 { margin: 4px 0 -4px; font-size: 14px; }
+.rec-with { display: flex; align-items: center; gap: 7px; color: var(--text-2); font-size: 14px; }
+.rec-points { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.rec-points li { position: relative; display: flex; align-items: baseline; gap: 10px; padding-left: 16px; line-height: 1.5; }
+.rec-points li::before { content: ""; position: absolute; left: 2px; top: .62em; width: 5px; height: 5px; border-radius: 50%; background: var(--text-3); }
+.rec-points.p-beschluesse li::before, .rec-points.p-absprachen li::before { background: var(--ok); }
+.rec-points.p-offen li::before { background: var(--warn, var(--series-4)); }
+.rec-points span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.rec-summary summary { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 650; cursor: pointer; }
+.rec-summary summary small { margin-left: auto; font-size: 13px; font-weight: 500; color: var(--text-3); }
+.rec-summary details[open] summary { margin-bottom: 12px; }
+
 /* List */
 .rec-search { display: flex; align-items: center; gap: 8px; padding: 0 12px; border-radius: 13px; background: var(--glass); border: 1px solid var(--border); color: var(--text-3); }
 .rec-search:focus-within { border-color: var(--accent); }
@@ -101,6 +132,12 @@
   .rec-player { top: calc(env(safe-area-inset-top) + 52px); }
   .rec-strip .btn:not(.primary) span { display: none; }
   .rec-strip .btn:not(.primary) { width: 40px; height: 40px; padding: 0; justify-content: center; }
+  .rec-tools { flex-direction: column; align-items: stretch; }
+  .rec-filter { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; min-width: 0; }
+  .rec-filter::-webkit-scrollbar { display: none; }
+  .rec-filter button { flex: none; padding: 8px 12px; }
+  .rec-points .rec-time { position: relative; }
+  .rec-points .rec-time::after { content: ""; position: absolute; inset: -8px; }
   .rec-row { padding: 13px 12px 13px 22px; }
   .rec-task { flex-wrap: wrap; }
   .rec-task > div { flex-basis: calc(100% - 40px); }

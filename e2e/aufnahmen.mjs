@@ -1,6 +1,6 @@
-// Browser test of the recordings page (aegis/plaud, js/views/aufnahmen.js): connecting Plaud, list, search, one recording with sound,
-// tasks, disconnecting, phone and light look.
-//   node e2e/aufnahmen.mjs   → screenshots 1640–1649
+// Browser test of the recordings page (aegis/plaud, js/views/aufnahmen.js): connecting Plaud, list, kinds (own to-dos, calls, meetings),
+// search, one recording with sound, tasks, disconnecting, phone and light look.
+//   node e2e/aufnahmen.mjs   → screenshots 1640–1649 and 1660–1664
 // A stand-in plays Plaud (e2e/serve_plaud.py). No network needed.
 import { spawn } from 'node:child_process';
 import { mkdtempSync, mkdirSync } from 'node:fs';
@@ -84,7 +84,7 @@ try {
     assert.match(await plaud.locator('h1').textContent(), /Plaud ist verbunden|Plaud is connected/);
     await plaud.close();
     await page.locator('.overlay').waitFor({ state: 'detached' });
-    await page.waitForFunction(() => document.querySelectorAll('.rec-row').length === 5 && document.querySelectorAll('.rec-tasks .rec-task').length === 3);
+    await page.waitForFunction(() => document.querySelectorAll('.rec-row').length === 6 && document.querySelectorAll('.rec-tasks .rec-task').length === 4);
     await calm(page);
     await shot('1642-recordings-list');
   });
@@ -92,7 +92,51 @@ try {
   await step('a new recording arrives', async () => {
     assert.ok((await context.request.post(`${BASE}/e2e/neu`)).ok());
     await page.locator('.rec-strip .btn').click();
-    await page.waitForFunction(() => document.querySelectorAll('.rec-row').length === 6);
+    await page.waitForFunction(() => document.querySelectorAll('.rec-row').length === 7);
+  });
+
+  await step('own to-dos are on the task board by themselves', async () => {
+    const titles = (await (await context.request.get(`${BASE}/api/todos`)).json());
+    assert.equal((titles.todos || titles.items || titles).length, 3);
+    await rows().filter({ hasText: ENGLISH ? 'To do today' : 'Heute erledigen' }).click();
+    await page.locator('.rec-kindchip.k-todo').waitFor();
+    assert.equal(await page.locator('.rec-task.is-board').count(), 3);
+    assert.equal(await page.locator('.rec-report').isVisible(), false);
+    await calm(page);
+    await shot('1660-recording-own-todos');
+  });
+
+  await step('filter by kind', async () => {
+    await page.goto(`${BASE}/#/aufnahmen`);
+    await page.locator('.rec-filter button[data-kind=anruf]').click();
+    await page.waitForFunction(() => document.querySelectorAll('.rec-row').length === 1);
+    assert.equal(await page.locator('.rec-filter button').count(), 5);
+    await shot('1661-recordings-filter');
+  });
+
+  await step('a call becomes a call note, the kind can be corrected', async () => {
+    await rows().first().click();
+    await page.locator('.rec-points.p-absprachen li').nth(1).waitFor();
+    assert.equal(await page.locator('.rec-points.p-offen li').count(), 1);
+    assert.match(await page.locator('.rec-with').textContent(), /Emre/);
+    await shot('1662-recording-call-note');
+    await page.locator('.rec-report .rec-time').first().click();
+    await page.waitForFunction(() => document.querySelector('.rec-player audio').currentTime >= 11);
+    await page.evaluate(() => document.querySelector('.rec-player audio').pause());
+    const pdf = await context.request.get(BASE + await page.locator('.rec-report a.btn').getAttribute('href'));
+    assert.equal((await pdf.body()).subarray(0, 4).toString(), '%PDF');
+    await page.locator('.rec-kindchip').click();
+    await page.locator('.action-row').nth(3).waitFor();
+    await shot('1663-recording-change-kind');
+    await page.locator('.action-row').nth(2).click();
+    await page.locator('.rec-kindchip.k-besprechung').waitFor();
+    await page.locator('.rec-kindchip').click();
+    await page.locator('.action-row').nth(1).click();
+    await page.locator('.rec-kindchip.k-anruf').waitFor();
+    await page.locator('.rec-points.p-absprachen').waitFor();
+    await calm(page);
+    await page.goto(`${BASE}/#/aufnahmen`);
+    await page.waitForFunction(() => document.querySelectorAll('.rec-row').length === 7);
   });
 
   await step('search', async () => {
@@ -100,14 +144,15 @@ try {
     await page.waitForFunction(() => document.querySelectorAll('.rec-row').length === 1);
     assert.equal(await page.locator('.rec-tasks').isVisible(), false);
     await page.locator('.rec-search input').fill('');
-    await page.waitForFunction(() => document.querySelectorAll('.rec-row').length === 6);
+    await page.waitForFunction(() => document.querySelectorAll('.rec-row').length === 7);
   });
 
   await step('one recording: the sound jumps to a line', async () => {
     await rows().filter({ hasText: ENGLISH ? 'conversion' : 'Umbau' }).click();
     await page.locator('.rec-turn').first().waitFor();
+    assert.equal(await page.locator('.rec-points.p-beschluesse li').count(), 2);
     await shot('1643-recording');
-    await page.locator('.rec-task .rec-time').nth(1).click();
+    await page.locator('.rec-task .rec-time').first().click();
     await page.waitForFunction(() => { const a = document.querySelector('.rec-player audio'); return a.currentTime >= 35 && !a.paused; });
     await page.locator('.rec-turn p.now').waitFor();
     await page.evaluate(() => document.querySelector('.rec-player audio').pause());
@@ -122,9 +167,9 @@ try {
     await page.locator('.rec-task.is-erledigt').waitFor();
     assert.equal(await page.locator('.rec-task.is-board').count(), 1);
     const todos = await (await context.request.get(`${BASE}/api/todos`)).json();
-    assert.equal((todos.todos || todos.items || todos).length, 1);
+    assert.equal((todos.todos || todos.items || todos).length, 4);
     await page.goto(`${BASE}/#/aufnahmen`);
-    await page.waitForFunction(() => document.querySelectorAll('.rec-tasks .rec-task').length === 1);
+    await page.waitForFunction(() => document.querySelectorAll('.rec-tasks .rec-task').length === 2);
   });
 
   await step('a recording without a transcript offers one', async () => {
@@ -135,7 +180,7 @@ try {
 
   await step('link from a task: shows the place', async () => {
     await page.goto(`${BASE}/#/aufnahmen`);
-    await page.locator('.rec-task a').first().click();
+    await page.locator('.rec-task a').last().click();
     await page.locator('.rec-turn p.hit').waitFor();
   });
 
@@ -167,6 +212,13 @@ try {
       await p.locator('.rec-turn').first().waitFor();
       await fits(p);
       await shot(`1648-recording-phone-${colorScheme}`, p);
+      if (colorScheme === 'dark') {
+        await p.locator('.rec-kindchip').click();
+        await p.locator('.action-row').first().waitFor();
+        await shot('1664-recording-phone-change-kind', p);
+        await p.keyboard.press('Escape');
+        await p.locator('.action-row').first().waitFor({ state: 'detached' });
+      }
       await p.locator('.rec-marks .chip').nth(1).click();
       await p.locator('.appbar.show').waitFor();
       const bar = await p.locator('.appbar').boundingBox();
@@ -184,7 +236,7 @@ try {
     await page.locator('.rec-head .icon-btn').click();
     await page.locator('.action-row.danger').click();
     await page.locator('.modal .btn.danger').click();
-    await page.waitForFunction(() => document.querySelectorAll('.rec-row').length === 5);
+    await page.waitForFunction(() => document.querySelectorAll('.rec-row').length === 6);
     await page.locator('.rec-strip .icon-btn').click();
     await page.locator('.action-row.danger').click();
     await page.locator('.rec-switch .switch').click();

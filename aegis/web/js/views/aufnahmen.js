@@ -20,6 +20,18 @@ function dayLabel(ts) {
   if (days === 0 || days === 1) return t(days ? 'rec.yesterday' : 'rec.today');
   return date.toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long', ...(date.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) });
 }
+// The kinds of recordings (server: aegis/plaud/arten.py) and what each of them turns into
+const KINDS = { todo: 'tasks', anruf: 'call', besprechung: 'users', notiz: 'bulb' };
+const kindName = (kind) => t(`rec.kind.${kind}`);
+/** The user corrects the kind; Ægis then reads the recording again. "run" gets the changed recording. */
+const kindSheet = (rec, run) => actionSheet({ title: t('rec.kindTitle'), actions: Object.entries(KINDS).map(([kind, symbol]) => ({
+  label: rec.kind === kind ? t('rec.kindNow', { kind: kindName(kind) }) : kindName(kind), icon: symbol, run: () => (rec.kind === kind ? null : run(kind)) })) });
+async function changeKind(rec, kind) {
+  toast(t('rec.readingAgain'));
+  const next = await post(`/aufnahmen/${rec.id}/art`, { art: kind });
+  if (next.problem) toast(next.problem, 'error');
+  return next;
+}
 async function busy(button, run) {
   button.disabled = true; button.classList.add('busy');
   try { return await run(); } catch (error) { toast(error.message, 'error'); return null; } finally { button.disabled = false; button.classList.remove('busy'); }
@@ -98,15 +110,18 @@ function taskRow(task, changed, { from = false, jump = null } = {}) {
 async function overview(main) {
   let [view, page, open] = await Promise.all([get('/aufnahmen/stand'), get('/aufnahmen'), get('/aufnahmen/aufgaben')]);
   let search = '';
+  let kind = '';
+  const address = (offset = 0) => `/aufnahmen?q=${encodeURIComponent(search)}&art=${kind}&offset=${offset}`;
   let round = 0;
   const strip = h('section', { class: 'rec-strip' });
   const tasks = h('section', { class: 'panel glass rec-tasks' });
   const list = h('div', { class: 'rec-list' });
   const input = h('input', { type: 'search', placeholder: t('rec.search'), 'aria-label': t('rec.search'), maxlength: 200 });
   const find = h('label', { class: 'rec-search' }, icon('search', 16), input);
+  const filter = h('div', { class: 'segmented rec-filter', role: 'radiogroup', 'aria-label': t('rec.kindTitle') });
   const body = h('div', { class: 'rec-body' });
 
-  const reload = async () => { [view, page, open] = await Promise.all([get('/aufnahmen/stand'), get(`/aufnahmen?q=${encodeURIComponent(search)}`), get('/aufnahmen/aufgaben')]); draw(); };
+  const reload = async () => { [view, page, open] = await Promise.all([get('/aufnahmen/stand'), get(address()), get('/aufnahmen/aufgaben')]); draw(); };
   const connect = () => connectDialog(view, reload);
   const fetchNow = h('button', { class: 'btn small', type: 'button', 'aria-label': t('rec.fetch'), onClick: async () => { if (await busy(fetchNow, () => post('/aufnahmen/abrufen'))) { view.running = true; drawStrip(); } } }, icon('refresh', 14), h('span', {}, t('rec.fetch')));
   const menu = h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('rec.connection'), onClick: () => actionSheet({ title: t('rec.connection'), actions: [
@@ -122,29 +137,43 @@ async function overview(main) {
       view.connected ? menu : null);
   }
   function drawTasks() {
-    tasks.hidden = !open.items.length || Boolean(search);
+    tasks.hidden = !open.items.length || Boolean(search) || Boolean(kind);
     clear(tasks, h('h2', {}, icon('tasks', 17), t('rec.openTasks'), h('small', {}, String(view.stats.open_tasks))), h('ul', {}, open.items.slice(0, 4).map((task) => taskRow(task, reload, { from: true }))),
       open.items.length > 4 ? h('details', {}, h('summary', {}, tn('rec.moreTasks', open.items.length - 4)), h('ul', {}, open.items.slice(4).map((task) => taskRow(task, reload, { from: true })))) : null);
   }
+  function drawFilter() {
+    const there = view.stats.kinds || {};
+    filter.hidden = !Object.keys(there).length;
+    clear(filter, ['', ...Object.keys(KINDS)].filter((k) => !k || there[k] || k === kind).map((k) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(k === kind), class: k === kind ? 'active' : '', dataset: { kind: k },
+      onClick: async () => { kind = k; drawFilter(); await load(); } }, k ? icon(KINDS[k], 14) : null, k ? t(`rec.kinds.${k}`) : t('rec.all'))));
+  }
+  async function load() {
+    round += 1;
+    const mine = round;
+    try { const found = await get(address()); if (mine === round) { page = found; drawTasks(); drawList(); } } catch (error) { toast(error.message, 'error'); }
+  }
   const remove = async (rec) => { if (await confirmDialog(t('rec.deleteTitle'), t('rec.deleteText', { title: rec.title || t('rec.untitled') }))) { try { await del(`/aufnahmen/${rec.id}`); await reload(); } catch (error) { toast(error.message, 'error'); } } };
   function row(rec) {
-    const facts = [rec.started_at ? time(rec.started_at) : '', length(rec.seconds), rec.marks ? tn('rec.marks', rec.marks) : ''].filter(Boolean).join(' · ');
+    const facts = [rec.kind ? kindName(rec.kind) : '', rec.started_at ? time(rec.started_at) : '', length(rec.seconds), rec.marks ? tn('rec.marks', rec.marks) : ''].filter(Boolean).join(' · ');
     const el = h('a', { class: `rec-row ${rec.seen || rec.status !== 'fertig' ? '' : 'new'}`, href: `#/aufnahmen/${rec.id}`, dataset: { recording: rec.id } },
+      h('span', { class: `rec-kind k-${rec.kind || 'none'}`, title: rec.kind ? kindName(rec.kind) : null, 'aria-hidden': 'true' }, icon(KINDS[rec.kind] || 'mic', 17)),
       h('div', {}, h('strong', {}, rec.title || t('rec.untitled')), rec.status === 'fertig' ? (rec.preview ? h('p', {}, rec.preview) : null) : h('p', { class: 'rec-pending' }, icon('clock', 13), t(rec.status === 'wartet' ? 'rec.pending' : 'rec.never')), h('small', {}, facts)),
       rec.open_tasks ? h('span', { class: 'chip' }, tn('rec.tasks', rec.open_tasks)) : null, icon('chevron', 15));
-    onLongPress(el, () => actionSheet({ title: rec.title || t('rec.untitled'), actions: [{ label: t('common.delete'), icon: 'trash', danger: true, run: () => remove(rec) }] }));
+    onLongPress(el, () => actionSheet({ title: rec.title || t('rec.untitled'), actions: [
+      ...(rec.status === 'fertig' ? [{ label: t('rec.kindChange'), icon: 'edit', run: () => kindSheet(rec, async (next) => { await changeKind(rec, next); await reload(); }) }] : []),
+      { label: t('common.delete'), icon: 'trash', danger: true, run: () => remove(rec) }] }));
     return el;
   }
   function drawList() {
     const groups = new Map();
     for (const rec of page.items) { const key = rec.started_at ? dayLabel(rec.started_at) : t('rec.noDate'); groups.set(key, [...(groups.get(key) || []), rec]); }
     const next = h('button', { class: 'btn', type: 'button', onClick: async () => {
-      const wanted = search;
-      const add = await busy(next, () => get(`/aufnahmen?q=${encodeURIComponent(search)}&offset=${page.items.length}`));
-      if (add && wanted === search) { page = { total: add.total, items: [...page.items, ...add.items] }; drawList(); }
+      const wanted = `${search}/${kind}`;
+      const add = await busy(next, () => get(address(page.items.length)));
+      if (add && wanted === `${search}/${kind}`) { page = { total: add.total, items: [...page.items, ...add.items] }; drawList(); }
     } }, t('rec.more'));
     clear(list, [...groups].map(([day, rows]) => h('section', {}, h('h2', {}, day), h('div', { class: 'panel glass rec-rows' }, rows.map(row)))),
-      page.items.length < page.total ? next : null, page.items.length ? null : h('p', { class: 'muted rec-none' }, t(search ? 'rec.nothing' : view.running ? 'rec.looking' : 'rec.none')));
+      page.items.length < page.total ? next : null, page.items.length ? null : h('p', { class: 'muted rec-none' }, t(search || kind ? 'rec.nothing' : view.running ? 'rec.looking' : 'rec.none')));
   }
   function draw() {
     if (!view.connected && !view.stats.total) {
@@ -152,15 +181,11 @@ async function overview(main) {
         h('button', { class: 'btn primary', type: 'button', onClick: connect }, icon('plug', 16), t('rec.connect')), h('p', { class: 'note' }, icon('info', 14), h('span', {}, t('rec.consent')))));
       return;
     }
-    drawStrip(); drawTasks(); drawList();
-    if (strip.parentNode !== body) clear(body, strip, tasks, find, list);
+    drawStrip(); drawTasks(); drawFilter(); drawList();
+    if (strip.parentNode !== body) clear(body, strip, tasks, h('div', { class: 'rec-tools' }, find, filter), list);
   }
   let typing = 0;
-  input.addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(async () => {
-    search = input.value.trim(); round += 1;
-    const mine = round;
-    try { const found = await get(`/aufnahmen?q=${encodeURIComponent(search)}`); if (mine === round) { page = found; drawTasks(); drawList(); } } catch (error) { toast(error.message, 'error'); }
-  }, 250); });
+  input.addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(() => { search = input.value.trim(); load(); }, 250); });
   draw();
   clear(main, h('div', { class: 'page rec' }, h('div', { class: 'page-head' }, h('div', {}, h('h1', {}, t('rec.title')), h('p', { class: 'muted' }, t('rec.lead')))), body));
   const refresh = async () => {
@@ -213,6 +238,8 @@ async function recording(main, id, query) {
   };
   const jump = (ms) => { show(ms); play(ms); };
 
+  const kindBar = h('div', { class: 'rec-kindbar' });
+  const report = h('section', { class: 'panel glass rec-report' });
   const summary = h('section', { class: 'panel glass rec-summary' });
   const tasks = h('section', { class: 'panel glass rec-tasks' });
   const text = h('section', { class: 'panel glass rec-text' });
@@ -220,12 +247,36 @@ async function recording(main, id, query) {
   const changed = async () => update(await get(`/aufnahmen/${rec.id}`));
 
   function draw() {
-    summary.hidden = !rec.summary;
-    clear(summary, h('h2', {}, icon('doc', 17), t('rec.summary'), h('small', {}, rec.summary_by ? t('rec.byAegis', { model: rec.summary_by }) : t('rec.byPlaud'))), h('div', { class: 'md', html: markdown(rec.summary) }));
+    const change = h('button', { class: `chip rec-kindchip k-${rec.kind || 'none'}`, type: 'button', 'aria-label': rec.kind ? t('rec.kindIs', { kind: kindName(rec.kind) }) : t('rec.kindChoose'),
+      onClick: () => kindSheet(rec, async (kind) => { const next = await busy(change, () => changeKind(rec, kind)); if (next) update(next); }) }, icon(KINDS[rec.kind] || 'mic', 14), rec.kind ? kindName(rec.kind) : t('rec.kindChoose'), icon('chevron', 12));
+    kindBar.hidden = rec.status !== 'fertig';
+    clear(kindBar, change, rec.kind_by === 'nutzer' ? h('small', {}, t('rec.kindByYou')) : rec.kind_why ? h('small', {}, rec.kind_why) : null);
+
+    const { worum = '', mit: people = [], teile = [] } = rec.report;
+    const made = Boolean(worum || teile.length);
+    report.hidden = !made;
+    clear(report, h('h2', {}, icon(KINDS[rec.kind] || 'doc', 17), made ? t(`rec.result.${rec.kind}`) : '',
+      h('a', { class: 'btn small', href: `/api/aufnahmen/${rec.id}/pdf`, download: '' }, icon('download', 14), 'PDF')),
+    people.length ? h('p', { class: 'rec-with' }, icon('users', 14), people.join(', ')) : null, worum ? h('p', {}, worum) : null,
+    teile.map((part) => [h('h3', {}, t(`rec.part.${part.art}`)), h('ul', { class: `rec-points p-${part.art}` }, part.punkte.map((point) => h('li', {}, h('span', {}, point.t),
+      point.s !== undefined && timed ? h('button', { class: 'rec-time', type: 'button', 'aria-label': t('rec.jumpTo', { time: clock(point.s) }), onClick: () => jump(point.s) }, clock(point.s)) : null)))]));
+
+    // Plaud's own summary steps back behind the call note or the minutes; one Ægis wrote only repeats them
+    summary.hidden = !rec.summary || (made && Boolean(rec.summary_by)) || (rec.kind === 'todo' && Boolean(rec.summary_by));
+    const by = h('small', {}, rec.summary_by ? t('rec.byAegis', { model: rec.summary_by }) : t('rec.byPlaud'));
+    const words = h('div', { class: 'md', html: markdown(rec.summary) });
+    clear(summary, made ? h('details', {}, h('summary', {}, icon('doc', 17), t('rec.summary'), by), words) : [h('h2', {}, icon('doc', 17), t('rec.summary'), by), words]);
     const search = h('button', { class: 'btn small', type: 'button', onClick: async () => { const next = await busy(search, () => post(`/aufnahmen/${rec.id}/auswerten`)); if (next) update(next); } }, icon('spark', 14), t(rec.analysed ? 'rec.analyseAgain' : 'rec.analyse'));
     tasks.hidden = !rec.segments.length;
-    clear(tasks, h('h2', {}, icon('tasks', 17), t('rec.tasksTitle')),
-      rec.tasks.length ? h('ul', {}, rec.tasks.map((task) => taskRow(task, changed, { jump: timed ? jump : null }))) : h('p', { class: 'muted' }, t(rec.analysed ? 'rec.noTasks' : 'rec.notAnalysed')), h('div', { class: 'rec-actions' }, search));
+    const todo = rec.kind === 'todo';
+    const all = h('button', { class: 'btn small', type: 'button', onClick: async () => { if (await busy(all, () => post(`/aufnahmen/${rec.id}/board`))) { toast(t('rec.onBoard')); await changed(); } } }, icon('tasks', 14), t('rec.allToBoard'));
+    const list = (items) => h('ul', {}, items.map((task) => taskRow(task, changed, { jump: timed ? jump : null })));
+    const mine = rec.tasks.filter((task) => task.mine);
+    const others = rec.tasks.filter((task) => !task.mine);
+    clear(tasks, h('h2', {}, icon('tasks', 17), t(todo ? 'rec.kind.todo' : 'rec.tasksTitle')),
+      !rec.tasks.length ? h('p', { class: 'muted' }, t(rec.analysed ? 'rec.noTasks' : 'rec.notAnalysed'))
+        : todo || !mine.length || !others.length ? list(rec.tasks) : [h('h3', {}, t('rec.forYou')), list(mine), h('h3', {}, t('rec.forOthers')), list(others)],
+      h('div', { class: 'rec-actions' }, rec.open_tasks > 1 && (todo || !others.length) ? all : null, search));
     lines.length = 0;
     const line = (seg) => {
       const el = h('p', {}, timed ? h('button', { class: 'rec-time', type: 'button', disabled: !audio, 'aria-label': t('rec.playFrom', { time: clock(seg.s) }), onClick: () => jump(seg.s) }, clock(seg.s)) : null, h('span', {}, seg.t));
@@ -255,10 +306,10 @@ async function recording(main, id, query) {
   const facts = [rec.started_at ? `${dayLabel(rec.started_at)}, ${time(rec.started_at)}` : '', length(rec.seconds), speakers.length > 1 ? tn('rec.speakers', speakers.length) : ''].filter(Boolean).join(' · ');
   draw();
   clear(main, h('div', { class: 'page rec rec-one' }, h('a', { class: 'back', href: '#/aufnahmen' }, icon('chevron', 14), t('rec.title')),
-    h('div', { class: 'page-head' }, h('div', {}, h('h1', {}, title), h('p', { class: 'muted' }, facts)), h('div', { class: 'rec-head' },
+    h('div', { class: 'page-head' }, h('div', {}, h('h1', {}, title), h('p', { class: 'muted' }, facts), kindBar), h('div', { class: 'rec-head' },
       rec.segments.length ? h('a', { class: 'btn', href: `#/chat?text=${encodeURIComponent(t('rec.askText', { title }))}` }, icon('chat', 16), t('rec.ask')) : null, menu)),
     audio ? h('div', { class: 'rec-player' }, audio) : null,
-    h('div', { class: `rec-cols ${rec.segments.length || rec.summary ? '' : 'single'}` }, h('div', {}, summary, tasks), text)));
+    h('div', { class: `rec-cols ${rec.segments.length || rec.summary ? '' : 'single'}` }, h('div', {}, report, tasks, summary), text)));
   audio?.addEventListener('error', () => { if (audio.networkState === HTMLMediaElement.NETWORK_NO_SOURCE) toast(t('rec.noSound'), 'error'); });
   audio?.addEventListener('timeupdate', () => {
     const now = audio.currentTime * 1000;

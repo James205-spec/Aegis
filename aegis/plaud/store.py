@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 
 WAITING, READY, WITHOUT, DELETED = "wartet", "fertig", "ohne_text", "geloescht"
 TASK_STATUS = ("offen", "erledigt", "verworfen")
-_LIST = ("id, title, started_at, seconds, status, summary, short, marks, seen, analysed_by, created_at, "
+_LIST = ("id, title, started_at, seconds, status, summary, short, marks, seen, analysed_by, created_at, kind, "
          "(SELECT count(*) FROM recording_tasks t WHERE t.recording_id = r.id AND t.status = 'offen') AS open_tasks")
 
 
@@ -110,6 +110,8 @@ def clock(ms: float) -> str:
 
 
 def _short(summary: str) -> str:
+    if all(line.startswith("- ") for line in summary.splitlines()):  # only a list, for example to-dos
+        return " · ".join(line[2:].strip() for line in summary.splitlines())[:240]
     text = re.sub(r"^[#>*\-\s|]+|[*_`|]+", "", re.sub(r"^#+ .*$", "", summary, flags=re.M), flags=re.M)
     return " ".join(text.split())[:240]
 
@@ -150,11 +152,14 @@ def row(core: "Core", user: dict, rec_id: str) -> dict:
 
 def _out(rec: dict) -> dict:
     return {"id": rec["id"], "title": rec["title"], "started_at": rec["started_at"], "seconds": rec["seconds"], "status": rec["status"],
-            "preview": rec["short"], "seen": bool(rec["seen"]), "open_tasks": rec["open_tasks"], "marks": len(json.loads(rec["marks"] or "[]"))}
+            "preview": rec["short"], "kind": rec["kind"], "seen": bool(rec["seen"]), "open_tasks": rec["open_tasks"], "marks": len(json.loads(rec["marks"] or "[]"))}
 
 
-def listing(core: "Core", user: dict, query: str = "", limit: int = 40, offset: int = 0) -> dict:
+def listing(core: "Core", user: dict, query: str = "", limit: int = 40, offset: int = 0, kind: str = "") -> dict:
     where, args = "user_id = ? AND status != ?", [user["id"], DELETED]
+    if kind:
+        where += " AND kind = ?"
+        args.append(kind)
     for word in query.split()[:8]:
         like = "%" + word.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
         where += " AND (title LIKE ? ESCAPE '\\' OR body LIKE ? ESCAPE '\\' OR summary LIKE ? ESCAPE '\\')"
@@ -162,6 +167,12 @@ def listing(core: "Core", user: dict, query: str = "", limit: int = 40, offset: 
     rows = core.db.q(f"SELECT {_LIST} FROM recordings r WHERE {where} ORDER BY coalesce(started_at, created_at) DESC LIMIT ? OFFSET ?",
                      (*args, max(1, min(100, limit)), max(0, offset)))
     return {"items": [_out(r) for r in rows], "total": core.db.val(f"SELECT count(*) FROM recordings r WHERE {where}", args) or 0}
+
+
+def ranks(core: "Core", user: dict) -> dict[str, int]:
+    """Number of every recording, 1 = the latest. Telegram opens recordings by this number."""
+    rows = core.db.q("SELECT id FROM recordings WHERE user_id = ? AND status != ? ORDER BY coalesce(started_at, created_at) DESC", (user["id"], DELETED))
+    return {row["id"]: number for number, row in enumerate(rows, 1)}
 
 
 def places(rec: dict, query: str, limit: int = 6) -> list[dict]:
@@ -182,7 +193,8 @@ def detail(core: "Core", user: dict, rec_id: str) -> dict:
     found = tasks(core, user, rec_id=rec_id, status="")
     return {"id": rec["id"], "title": rec["title"], "started_at": rec["started_at"], "seconds": rec["seconds"], "status": rec["status"],
             "summary": rec["summary"], "summary_by": rec["summary_by"], "segments": json.loads(rec["segments"] or "[]"), "marks": json.loads(rec["marks"] or "[]"),
-            "analysed": rec["analysed"], "analysed_by": rec["analysed_by"], "tasks": found,
+            "analysed": rec["analysed"], "analysed_by": rec["analysed_by"], "tasks": found, "kind": rec["kind"], "kind_by": rec["kind_by"],
+            "kind_why": rec["kind_why"], "report": json.loads(rec["report"] or "{}"),
             "open_tasks": sum(t["status"] == "offen" for t in found)}
 
 
@@ -191,26 +203,35 @@ def delete(core: "Core", user: dict, rec_id: str) -> None:
     rec = row(core, user, rec_id)
     with core.db.tx():
         core.db.x("DELETE FROM recording_tasks WHERE recording_id = ?", (rec_id,))
-        core.db.x("UPDATE recordings SET title = '', segments = '[]', body = '', summary = '', short = '', marks = '[]', status = ?, "
+        core.db.x("UPDATE recordings SET title = '', segments = '[]', body = '', summary = '', short = '', marks = '[]', report = '{}', kind_why = '', status = ?, "
                   "again = 0, updated_at = ? WHERE id = ?", (DELETED, now(), rec_id))
     core.audit("aufnahme_geloescht", rec["title"], user)
 
 
-def markdown(rec: dict) -> str:
-    """The whole recording as a document, for a knowledge database or as a file."""
+def report_markdown(core: "Core", user: dict, rec: dict) -> str:
+    """Call note, minutes, note or to-dos of one recording, or ""."""
+    from . import arten
+
+    return arten.markdown(json.loads(rec["report"] or "{}"), rec["kind"], tasks(core, user, rec_id=rec["id"], status=""), user["name"] or "")
+
+
+def markdown(rec: dict, report: str = "", transcript: bool = True) -> str:
+    """The recording as a document, for a knowledge database or as a file. ``report``: what Ægis made of it."""
     when = dt.datetime.fromtimestamp(rec["started_at"]).strftime("%d.%m.%Y %H:%M") if rec["started_at"] else ""
     parts = [f"# {rec['title'] or 'Aufnahme'}", " · ".join(x for x in (when, f"{max(1, round(rec['seconds'] / 60))} Min.") if x)]
-    if rec["summary"]:
+    if report:
+        parts.append(report)
+    if rec["summary"] and not (report and (rec["summary_by"] or not transcript)):
         parts += ["## Zusammenfassung", rec["summary"]]
-    if rec["segments"] not in ("", "[]"):
+    if transcript and rec["segments"] not in ("", "[]"):
         parts += ["## Mitschrift", plain(json.loads(rec["segments"]), times=True).replace("\n", "\n\n")]
     return "\n\n".join(parts) + "\n"
 
 
-def file_name(rec: dict) -> str:
+def file_name(rec: dict, ending: str = "md") -> str:
     day = dt.datetime.fromtimestamp(rec["started_at"]).strftime("%Y-%m-%d ") if rec["started_at"] else ""
     title = re.sub(r"[^\w .,()-]+", "-", rec["title"] or "Aufnahme").strip(" .-")[:90]
-    return f"{day}{title}.md"
+    return f"{day}{title}.{ending}"
 
 
 def to_knowledge(core: "Core", user: dict, rec_id: str, kb_id: str) -> dict:
@@ -222,25 +243,68 @@ def to_knowledge(core: "Core", user: dict, rec_id: str, kb_id: str) -> dict:
         raise PlaudError("Diese Aufnahme hat noch keinen Text.")
     if not can_file(user, core.kb.require(kb_id, user)):
         raise PlaudError("In diese Wissensdatenbank darfst du nichts ablegen.", 403)
-    made = core.kb.file_created(kb_id, file_name(rec), "text/markdown", markdown(rec).encode(), user["id"])
+    made = core.kb.file_created(kb_id, file_name(rec), "text/markdown", markdown(rec, report_markdown(core, user, rec)).encode(), user["id"])
     core.audit("aufnahme_ins_wissen", f"{rec['title']} → {made['kb_name']}", user)
     return made
 
 
 # --- Tasks ---------------------------------------------------------------------------------------------------------------
+def _said(quote: str) -> str:
+    return " ".join(re.findall(r"\w+", quote.lower()))
+
+
+def _news(found: list[dict], decided: list[dict]) -> list[dict]:
+    """Leaves out what somebody has already decided about. A model words a task a little differently every time, so the same quote
+    counts as the same task – but one quote can hold several tasks, so each decided one leaves out only one."""
+    left, out = list(decided), []
+    for same in (lambda new, old: new["title"].lower() == old["title"].lower(), lambda new, old: _said(new["quote"]) == _said(old["quote"]) != ""):
+        out = []
+        for task in found:
+            twin = next((old for old in left if same(task, old)), None)
+            if twin is None:
+                out.append(task)
+            else:
+                left.remove(twin)
+        found = out
+    titles: set[str] = set()
+    return [t for t in out if t["title"].lower() not in titles and not titles.add(t["title"].lower())]
+
+
+def set_kind(core: "Core", user: dict, rec_id: str, kind: str) -> dict:
+    """The user says what kind of recording it is. To-dos Ægis had put on the board because of a wrong guess leave it again,
+    unless somebody has touched them."""
+    from . import arten
+
+    rec = row(core, user, rec_id)
+    if kind not in arten.KINDS:
+        raise PlaudError("Möglich sind: To-dos, Telefonat, Besprechung, Notiz.")
+    with core.db.tx():
+        if rec["kind"] == arten.TODO != kind:
+            for task in core.db.q("SELECT t.id, t.todo_id FROM recording_tasks t JOIN todos b ON b.id = t.todo_id WHERE t.recording_id = ? AND t.auto = 1 "
+                                  "AND b.status = 'offen' AND b.updated_at - b.created_at < 1 AND b.creator_id = ? "
+                                  "AND NOT EXISTS (SELECT 1 FROM todo_comments c WHERE c.todo_id = b.id)", (rec_id, user["id"])):
+                core.db.x("DELETE FROM todos WHERE id = ?", (task["todo_id"],))
+                core.db.x("UPDATE recording_tasks SET todo_id = NULL, auto = 0, status = 'offen', updated_at = ? WHERE id = ?", (now(), task["id"]))
+        core.db.x("UPDATE recordings SET kind = ?, kind_by = 'nutzer', kind_why = '', report = CASE WHEN kind = ? THEN report ELSE '{}' END, "
+                  "updated_at = ? WHERE id = ?", (kind, kind, now(), rec_id))
+    return row(core, user, rec_id)
+
+
+def keep_report(core: "Core", rec_id: str, kind: str, why: str, report: dict) -> None:
+    """What Ægis made of the recording. A kind the user has chosen stays, whatever the model thinks."""
+    core.db.x("UPDATE recordings SET kind = ?, kind_why = ?, report = ?, updated_at = ? WHERE id = ? AND (kind_by != 'nutzer' OR kind = ?)",
+              (kind, why, json.dumps(report, ensure_ascii=False), now(), rec_id, kind))
+
+
 def set_tasks(core: "Core", user: dict, rec_id: str, found: list[dict], by: str) -> list[dict]:
     """Stores what was found. Tasks somebody has already decided about stay as they are."""
     with core.db.tx():
         core.db.x("DELETE FROM recording_tasks WHERE recording_id = ? AND status = 'offen' AND todo_id IS NULL", (rec_id,))
-        kept = {r["title"].lower() for r in core.db.q("SELECT title FROM recording_tasks WHERE recording_id = ?", (rec_id,))}
-        for task in found:
-            if task["title"].lower() in kept:
-                continue
-            kept.add(task["title"].lower())
-            core.db.x("INSERT INTO recording_tasks(id, user_id, recording_id, title, person, due_date, at_ms, quote, status, created_at, "
-                      "updated_at) VALUES(?,?,?,?,?,?,?,?,'offen',?,?)",
+        for task in _news(found, core.db.q("SELECT title, quote FROM recording_tasks WHERE recording_id = ?", (rec_id,))):
+            core.db.x("INSERT INTO recording_tasks(id, user_id, recording_id, title, person, due_date, at_ms, quote, mine, status, created_at, "
+                      "updated_at) VALUES(?,?,?,?,?,?,?,?,?,'offen',?,?)",
                       (secrets.token_urlsafe(9), user["id"], rec_id, task["title"], task["person"], task["due_date"], task["at_ms"],
-                       task["quote"], now(), now()))
+                       task["quote"], int(bool(task.get("mine"))), now(), now()))
         core.db.x("UPDATE recordings SET analysed = 1, analysed_by = ?, updated_at = ? WHERE id = ?", (by, now(), rec_id))
     return tasks(core, user, rec_id=rec_id)
 
@@ -254,7 +318,7 @@ def tasks(core: "Core", user: dict, rec_id: str = "", status: str = "offen", lim
         where += " AND t.status = ?"
         args.append(status)
     order = "t.at_ms" if rec_id else "t.due_date IS NULL, t.due_date, r.started_at DESC, t.at_ms"
-    return core.db.q("SELECT t.id, t.recording_id, t.title, t.person, t.due_date, t.at_ms, t.quote, t.status, t.todo_id, "
+    return core.db.q("SELECT t.id, t.recording_id, t.title, t.person, t.due_date, t.at_ms, t.quote, t.status, t.todo_id, t.mine, "
                      "r.title AS recording FROM recording_tasks t JOIN recordings r ON r.id = t.recording_id "
                      f"WHERE {where} ORDER BY {order} LIMIT ?", (*args, limit))
 
@@ -274,7 +338,16 @@ def set_task(core: "Core", user: dict, task_id: str, status: str) -> None:
     core.db.x("UPDATE recording_tasks SET status = ?, updated_at = ? WHERE id = ?", (status, now(), task_id))
 
 
-def to_board(core: "Core", user: dict, task_id: str) -> int:
+def all_to_board(core: "Core", user: dict, rec_id: str, auto: bool = False) -> int:
+    """Puts every open task of one recording on the task board. Returns how many."""
+    row(core, user, rec_id)
+    found = tasks(core, user, rec_id=rec_id)
+    for task in found:
+        to_board(core, user, task["id"], auto)
+    return len(found)
+
+
+def to_board(core: "Core", user: dict, task_id: str, auto: bool = False) -> int:
     """Puts a task on the task board, once. Returns its number there."""
     from .. import todos
 
@@ -282,13 +355,14 @@ def to_board(core: "Core", user: dict, task_id: str) -> int:
     if task["todo_id"] and core.db.val("SELECT 1 FROM todos WHERE id = ?", (task["todo_id"],)):
         return task["todo_id"]
     when = dt.datetime.fromtimestamp(task["started_at"]).strftime("%d.%m.%Y") if task["started_at"] else ""
-    lines = [f"Zuständig laut Aufnahme: {task['person']}" if task["person"] else "", f"„{task['quote']}“" if task["quote"] else "",
+    lines = [f"Zuständig laut Aufnahme: {task['person']}" if task["person"] and not task["mine"] else "", f"„{task['quote']}“" if task["quote"] else "",
              f"Aufnahme{' vom ' + when if when else ''}: [{task['recording'] or 'öffnen'}](#/aufnahmen/{task['recording_id']}?t={task['at_ms']})"]
     try:
         todo = todos.create_todo(core, user, task["title"], "\n\n".join(line for line in lines if line), user["id"], task["due_date"])
     except todos.TodoError as exc:
         raise PlaudError(str(exc)) from exc
-    core.db.x("UPDATE recording_tasks SET todo_id = ?, status = 'erledigt', updated_at = ? WHERE id = ?", (todo["id"], now(), task_id))
+    core.db.x("UPDATE recording_tasks SET todo_id = ?, auto = ?, status = 'erledigt', updated_at = ? WHERE id = ?",
+              (todo["id"], int(auto), now(), task_id))
     return todo["id"]
 
 
@@ -296,4 +370,6 @@ def stats(core: "Core", user: dict) -> dict:
     return core.db.one("SELECT count(*) AS total, coalesce(sum(seconds), 0) AS seconds, coalesce(sum(status = 'wartet'), 0) AS waiting, "
                        "coalesce(sum(seen = 0 AND status = 'fertig'), 0) AS unseen FROM recordings WHERE user_id = ? AND status != ?",
                        (user["id"], DELETED)) | {"open_tasks": core.db.val(
-                           "SELECT count(*) FROM recording_tasks WHERE user_id = ? AND status = 'offen'", (user["id"],)) or 0}
+                           "SELECT count(*) FROM recording_tasks WHERE user_id = ? AND status = 'offen'", (user["id"],)) or 0,
+                           "kinds": {r["kind"]: r["n"] for r in core.db.q("SELECT kind, count(*) AS n FROM recordings WHERE user_id = ? AND "
+                                                                         "status != ? AND kind != '' GROUP BY kind", (user["id"], DELETED))}}
