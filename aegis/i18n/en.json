@@ -5333,5 +5333,17 @@
   "Aufnahmen von Plaud": "Recordings from Plaud",
   "liest {number} von {total}": "reading {number} of {total}",
   "sucht neue Aufnahmen": "looking for new recordings",
-  "Aufnahmen": "Recordings"
+  "Aufnahmen": "Recordings",
+  "Dafür ist kein Sprachmodell eingerichtet (Einstellungen → Aufnahmen).": "No language model is set up for this (Settings → Recordings).",
+  "Es sind noch keine Aufnahmen da.": "There are no recordings yet.",
+  "Im Wissensnetz gelesen: {number_state_read} von {number_state_total} Aufnahmen.": "Read into the knowledge net: {number_state_read} of {number_state_total} recordings.",
+  "Zum Ausschalten: /gedaechtnis aufnahmen aus": "To switch off: /gedaechtnis aufnahmen aus",
+  "Zum Einschalten: /gedaechtnis aufnahmen an": "To switch on: /gedaechtnis aufnahmen an",
+  "Älter als 30 Tage und noch nicht gelesen: {number_state_older}": "Older than 30 days and not read yet: {number_state_older}",
+  "Auch diese lesen: /gedaechtnis aufnahmen alle": "Read these too: /gedaechtnis aufnahmen alle",
+  "Ægis liest Ihre Aufnahmen ins Wissensnetz: noch {number_state_left} von {number_state_total}.": "Ægis is reading your recordings into the knowledge net: {number_state_left} of {number_state_total} to go.",
+  "Ægis liest keine Aufnahmen für das Wissensnetz. Was schon gemerkt ist, bleibt.": "Ægis reads no recordings for the knowledge net. What is already remembered stays.",
+  "Was aus Tonaufnahmen gelesen ist: /gedaechtnis aufnahmen": "What has been read from recordings: /gedaechtnis aufnahmen",
+  "Wissensnetz: Aufnahmen": "Knowledge net: recordings",
+  "{recs_read} von {recs_read_recs_left} Aufnahmen gelesen": "{recs_read} of {recs_read_recs_left} recordings read"
 }

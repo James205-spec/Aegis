@@ -343,7 +343,9 @@ CREATE TABLE IF NOT EXISTS netz_prefs (
     updated_at REAL NOT NULL,
     whatsapp INTEGER NOT NULL DEFAULT 0,
     wa_lauf INTEGER NOT NULL DEFAULT 0,
-    wa_offen INTEGER NOT NULL DEFAULT 0
+    wa_offen INTEGER NOT NULL DEFAULT 0,
+    aufnahmen INTEGER NOT NULL DEFAULT 1,  -- read recordings (aegis/netz/aufnahmen.py, 0.167.0)
+    rec_alle INTEGER NOT NULL DEFAULT 0    -- also those older than 30 days
 );
 -- Which WhatsApp chat an entry comes from, and how far each chat has been read (aegis/netz/whatsapp.py). The reading
 -- position holds message numbers of this database and is not synced.
@@ -362,6 +364,21 @@ CREATE TABLE IF NOT EXISTS netz_wa_stand (
     grenze INTEGER NOT NULL DEFAULT 0,
     ts REAL NOT NULL DEFAULT 0,
     msg INTEGER NOT NULL DEFAULT 0
+);
+-- Which recording an entry comes from, and up to which line of its transcript each recording has been read
+CREATE TABLE IF NOT EXISTS netz_rec_quellen (
+    id TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    node_id TEXT NOT NULL REFERENCES netz_knoten(id) ON DELETE CASCADE,
+    recording_id TEXT NOT NULL REFERENCES recordings(id) ON DELETE CASCADE,
+    created_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_netz_rec_quellen ON netz_rec_quellen(user_id, recording_id);
+CREATE TABLE IF NOT EXISTS netz_rec_stand (
+    recording_id TEXT PRIMARY KEY REFERENCES recordings(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    bis INTEGER NOT NULL DEFAULT 0,
+    fertig INTEGER NOT NULL DEFAULT 0
 );
 -- Christmas (aegis/weihnachten): opened doors of the advent calendar, gift ideas for people in the knowledge net, and
 -- greetings the Telegram bot delivers (now or at a chosen time).

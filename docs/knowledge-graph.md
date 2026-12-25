@@ -4,7 +4,7 @@ Since 0.154.0. Page `#/netz` (“Knowledge net”), start page widget, chat, Tel
 `aegis/web/js/netzgraph.js` (drawing), `aegis/web/js/views/netz.js` (page).
 
 Everything Ægis knows as one net, in the manner of the graph view in Obsidian: the people, places, topics, events and companies it
-remembers from your conversations and WhatsApp chats, and around them your knowledge bases with their documents, chats, dossiers, projects, notes
+remembers from your conversations, recordings and WhatsApp chats, and around them your knowledge bases with their documents, chats, recordings, dossiers, projects, notes
 and the AI team. A line means “belongs together”, often with a word for it (“brother”, “lives in”).
 
 ![The knowledge net](screenshots/1610-knowledge-net.png)
@@ -23,6 +23,28 @@ conversation; it shows up under *Usage & costs* as “Knowledge net”.
 - Conversations from before the net existed are read only on request (*Read earlier conversations*).
 - With several devices the Pi does the reading; the entries reach Mac and PC with the sync.
 - *Remember automatically* switches it off. *Forget* deletes an entry, on request for good. *Forget everything* empties the memory.
+
+## Reading recordings
+
+Since 0.167.0. [Recordings](plaud.md) are read through for the net as well: who was on the phone, for which company, which places, events
+and projects came up, and how they are connected.
+
+- **By itself, once Ægis analyses your recordings.** It is the same model that already tells calls and meetings apart. It costs one small request per
+  recording, several for long ones, under *Usage & costs* as “Knowledge net”. Recordings older than 30 days are read only on request.
+- **A folder is a topic.** If a recording is in the folder “Café in the hall”, everything learned from it hangs on the topic of the same name,
+  and so do the recordings. If the net already knows that topic, both become one. Rename the folder or move a recording, and the net follows.
+  When Ægis makes new folders, it is given the names of the topics the net already knows.
+- **Every fact leads back to the place:** a tap on the recording below a fact opens the transcript where it was said.
+
+![A topic with its recordings and what was learned from them](screenshots/1675-knowledge-net-topic-with-recordings.png)
+
+- **Evidence:** people, companies and places count only if their name was said. “Speaker 1” is nobody. Your own surname means you.
+  A fact that shares no word with the transcript is left out.
+- **Deleting a recording** also removes what was learned only from it. *Delete what came from recordings* removes all of it, keeps the
+  recordings and stops the reading.
+- The same limits apply as for WhatsApp chats: no passwords or numbers, no health, religion, politics, sexuality or origin.
+- Switch: *Knowledge net → Settings → Read recordings*. In the chat: “read my older recordings into the knowledge net”. Telegram:
+  `/gedaechtnis aufnahmen`, also with `an`, `aus` or `alle` (the older ones too).
 
 ## Reading WhatsApp chats
 
@@ -87,4 +109,4 @@ The quality of the entries depends on the chat model; small local models remembe
 first name are kept apart only if the conversation says a full name. Doubles can be merged by hand. The reader was tried with
 Ministral 3 8B on an invented chat; statements about others can still be wrong, so check what matters to you.
 
-Tests: `tests/test_netz.py`, `tests/test_netz_whatsapp.py`, `node e2e/netz.mjs`.
+Tests: `tests/test_netz.py`, `tests/test_netz_whatsapp.py`, `tests/test_netz_aufnahmen.py`, `node e2e/netz.mjs`, `node e2e/aufnahmen.mjs`.

@@ -3,7 +3,8 @@
 import { patch, post } from '../api.js';
 import { locale, t } from '../i18n.js';
 import { onLongPress } from '../native.js';
-import { actionSheet, h, icon, isoDateLabel, toast } from '../ui.js';
+import { kindMark } from '../netzgraph.js';
+import { actionSheet, clear, h, icon, isoDateLabel, toast } from '../ui.js';
 
 export const clock = (ms) => {
   const s = Math.floor(ms / 1000);
@@ -25,6 +26,16 @@ export const kindName = (kind) => t(`rec.kind.${kind}`);
 export async function busy(button, run) {
   button.disabled = true; button.classList.add('busy');
   try { return await run(); } catch (error) { toast(error.message, 'error'); return null; } finally { button.disabled = false; button.classList.remove('busy'); }
+}
+
+// --- Knowledge net ---------------------------------------------------------------------------------------------------------
+/** People, places and topics Ægis has learned from a recording or a topic, each a link into the net. ``node``: the entry to open there. */
+export function drawNet(panel, net, node) {
+  panel.hidden = !net.items.length && !net.left;
+  clear(panel, h('h2', {}, icon('network', 17), t('rec.net'), net.items.length ? h('a', { class: 'btn small ghost', href: `#/netz?k=${encodeURIComponent(node)}` }, t('rec.netShow')) : null),
+    net.items.length ? h('div', { class: 'rec-net-links' }, net.items.slice(0, 24).map((item) => h('a', { class: 'nz-link', href: `#/netz?k=${encodeURIComponent(item.id)}`, dataset: { kind: item.kind }, title: t(`netz.kind.${item.kind}`) },
+      kindMark(item.kind, 12), h('span', {}, item.name)))) : null,
+    net.left ? h('p', { class: 'muted' }, t('rec.netWaiting')) : null);
 }
 
 // --- Tasks -----------------------------------------------------------------------------------------------------------------

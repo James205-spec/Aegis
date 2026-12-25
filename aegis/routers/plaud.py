@@ -14,6 +14,7 @@ from starlette.background import BackgroundTask
 from .. import netguard, servertext
 from ..core import Core
 from ..deps import current_user, get_core, optional_user
+from ..netz import aufnahmen as netz
 from ..plaud import PlaudError, SignInNeeded, abruf, arten, auswerten, client, store, themen
 from ..rag.store import KnowledgeError
 
@@ -28,6 +29,15 @@ def plaud_user(user: dict = Depends(current_user), core: Core = Depends(get_core
 
 def _fail(exc: PlaudError) -> HTTPException:
     return HTTPException(exc.status, str(exc))
+
+
+def _detail(core: Core, user: dict, rec_id: str) -> dict:
+    return store.detail(core, user, rec_id) | {"netz": netz.entries(core, user, [rec_id])}
+
+
+def _topic(core: Core, user: dict, topic_id: str) -> dict:
+    found = themen.detail(core, user, topic_id)
+    return found | {"netz": netz.entries(core, user, [r["id"] for r in found["recordings"]])}
 
 
 class ConnectBody(BaseModel):
@@ -181,7 +191,7 @@ def new_topic(body: NameBody, user: dict = Depends(plaud_user), core: Core = Dep
 @router.get("/themen/{topic_id}")
 def topic(topic_id: str, user: dict = Depends(plaud_user), core: Core = Depends(get_core)):
     try:
-        return themen.detail(core, user, topic_id)
+        return _topic(core, user, topic_id)
     except PlaudError as exc:
         raise _fail(exc) from exc
 
@@ -207,7 +217,8 @@ def dissolve_topic(topic_id: str, user: dict = Depends(plaud_user), core: Core =
 @router.post("/themen/{topic_id}/ordnen")
 async def order_topic(topic_id: str, user: dict = Depends(plaud_user), core: Core = Depends(get_core)):
     try:
-        return await themen.order(core, user, topic_id)
+        await themen.order(core, user, topic_id)
+        return _topic(core, user, topic_id)
     except PlaudError as exc:
         raise _fail(exc) from exc
 
@@ -246,7 +257,7 @@ def topic_pdf(topic_id: str, user: dict = Depends(plaud_user), core: Core = Depe
 @router.get("/{rec_id}")
 def detail(rec_id: str, user: dict = Depends(plaud_user), core: Core = Depends(get_core)):
     try:
-        return store.detail(core, user, rec_id)
+        return _detail(core, user, rec_id)
     except PlaudError as exc:
         raise _fail(exc) from exc
 
@@ -264,7 +275,7 @@ def delete(rec_id: str, user: dict = Depends(plaud_user), core: Core = Depends(g
 async def analyse(rec_id: str, user: dict = Depends(plaud_user), core: Core = Depends(get_core)):
     try:
         await auswerten.run(core, user, rec_id)
-        return store.detail(core, user, rec_id)
+        return _detail(core, user, rec_id)
     except PlaudError as exc:
         raise _fail(exc) from exc
 
@@ -279,7 +290,7 @@ async def set_kind(rec_id: str, body: KindBody, user: dict = Depends(plaud_user)
                 await auswerten.run(core, user, rec_id)
             except PlaudError as exc:
                 problem = str(exc)
-        return store.detail(core, user, rec_id) | {"problem": problem}
+        return _detail(core, user, rec_id) | {"problem": problem}
     except PlaudError as exc:
         raise _fail(exc) from exc
 
@@ -288,7 +299,7 @@ async def set_kind(rec_id: str, body: KindBody, user: dict = Depends(plaud_user)
 def set_topic(rec_id: str, body: TopicBody, user: dict = Depends(plaud_user), core: Core = Depends(get_core)):
     try:
         themen.put(core, user, rec_id, themen.create(core, user, body.neu) if body.neu.strip() else body.thema)
-        return store.detail(core, user, rec_id)
+        return _detail(core, user, rec_id)
     except PlaudError as exc:
         raise _fail(exc) from exc
 
@@ -306,7 +317,7 @@ def recording_to_board(rec_id: str, user: dict = Depends(plaud_user), core: Core
 async def transcribe(rec_id: str, user: dict = Depends(plaud_user), core: Core = Depends(get_core)):
     try:
         await abruf.transcribe(core, user, rec_id)
-        return store.detail(core, user, rec_id)
+        return _detail(core, user, rec_id)
     except PlaudError as exc:
         raise _fail(exc) from exc
 

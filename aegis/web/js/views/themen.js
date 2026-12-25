@@ -4,7 +4,7 @@
 import { del, get, patch, post } from '../api.js';
 import { t, tn } from '../i18n.js';
 import { actionSheet, clear, confirmDialog, field, h, icon, modal, toast } from '../ui.js';
-import { KINDS, busy, clock, dayLabel, kindName, length, taskRow } from './aufnahmen-teile.js';
+import { KINDS, busy, clock, dayLabel, drawNet, kindName, length, taskRow } from './aufnahmen-teile.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 
@@ -127,6 +127,7 @@ export async function renderThema(main, id) {
   const facts = h('p', { class: 'muted' });
   const stand = h('section', { class: 'panel glass topic-stand' });
   const mapPanel = h('section', { class: 'panel glass topic-map' });
+  const net = h('section', { class: 'panel glass rec-net' });
   const steps = h('section', { class: 'panel glass rec-tasks' });
   const tasks = h('section', { class: 'panel glass rec-tasks' });
   const list = h('section', { class: 'panel glass topic-recordings' });
@@ -163,6 +164,10 @@ export async function renderThema(main, id) {
       clear(mapPanel, h('h2', { class: 'sr-only' }, t('topic.map')), map.el);
     }
 
+    // The topic itself stands in the net under the same name: that is the entry to open, not one more chip
+    const itself = topic.netz.items.find((item) => item.kind === 'thema' && item.name.toLowerCase() === topic.name.toLowerCase());
+    drawNet(net, { ...topic.netz, items: topic.netz.items.filter((item) => item !== itself) }, itself?.id || `rt:${topic.id}`);
+
     const shown = topic.schritte.filter((step) => step.status !== 'verworfen');
     const open = shown.filter((step) => step.status === 'offen').length;
     const all = h('button', { class: 'btn small', type: 'button', onClick: async () => { if (await busy(all, () => post(`${base}/board`, {}))) { toast(t('rec.onBoard')); await reload(); } } }, icon('tasks', 14), t('rec.allToBoard'));
@@ -188,7 +193,7 @@ export async function renderThema(main, id) {
   clear(main, h('div', { class: 'page rec topic' }, h('a', { class: 'back', href: '#/aufnahmen' }, icon('chevron', 14), t('rec.title')),
     h('div', { class: 'page-head' }, h('div', {}, heading, facts), h('div', { class: 'rec-head' },
       topic.recordings.length ? h('a', { class: 'btn', href: `#/chat?text=${encodeURIComponent(t('topic.askText', { name: topic.name }))}` }, icon('chat', 16), t('rec.ask')) : null, menu)),
-    stand, mapPanel, h('div', { class: 'topic-cols' }, h('div', {}, steps, tasks), list)));
+    stand, mapPanel, net, h('div', { class: 'topic-cols' }, h('div', {}, steps, tasks), list)));
   draw();
   return () => stopMap();
 }

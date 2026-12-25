@@ -26,6 +26,7 @@ MAX_DOCS = 40        # per knowledge base, newest first – the database node sa
 MAX_CHATS = 300
 MAX_CONTACTS = 80
 MAX_GROUPS = 60
+MAX_RECORDINGS = 200
 MAX_OTHER = 120      # dossiers, research, notes … each
 WIDGET_NODES = 55
 KEEP = 5.0           # seconds a finished picture is reused (page and widget ask right after each other)
@@ -199,6 +200,34 @@ def _knowledge(core: "Core", user: dict, net: _Net, names: _Names, index: dict[s
                 net.edge(hit, doc_id)
 
 
+def _recordings(core: "Core", user: dict, net: _Net, names: _Names, index: dict[str, str]) -> None:
+    """Recordings and their folders. A folder is a topic; if Ægis remembers one of that name, both are the same node."""
+    from ..plaud import store as plaud
+
+    if not plaud.allowed(core, user):
+        return
+    uid = user["id"]
+    folders = {}
+    for row in core.db.q("SELECT id, name, about, created_at FROM recording_topics WHERE user_id = ?", (uid,)):
+        key, href = f"thema:{store.key_of(row['name'])}", f"#/aufnahmen/thema/{row['id']}"
+        if key in index:
+            net.nodes[index[key]]["folder"] = href
+        else:
+            index[key] = net.node("rt:" + row["id"], "thema", row["name"], href=href, ts=row["created_at"], sub=row["about"], source="aufnahmen")
+            names.add(row["name"], index[key])
+        folders[row["id"]] = index[key]
+    learned: dict[str, list[str]] = {}
+    for row in core.db.q("SELECT node_id, recording_id FROM netz_rec_quellen WHERE user_id = ?", (uid,)):
+        learned.setdefault(row["recording_id"], []).append("k:" + row["node_id"])
+    for row in core.db.q("SELECT id, title, short, report, topic_id, coalesce(started_at, created_at) AS ts FROM recordings WHERE user_id = ? "
+                         "AND status = 'fertig' ORDER BY ts DESC LIMIT ?", (uid, MAX_RECORDINGS)):
+        node_id = net.node("rec:" + row["id"], "aufnahme", row["title"], href=f"#/aufnahmen/{row['id']}", ts=row["ts"],
+                           sub=json.loads(row["report"] or "{}").get("worum") or row["short"])
+        linked = {folders.get(row["topic_id"], ""), *learned.get(row["id"], []), *names.find(row["title"])} & set(net.nodes)
+        for other in linked or {"ich"}:  # not read yet, or nothing in it: it still belongs to somebody
+            net.edge(node_id, other)
+
+
 def _used_in(core: "Core", conv: dict) -> dict:
     """Which databases and documents the answers of a chat relied on. Remembered until the chat goes on."""
     key = (str(core.config.data_dir), conv["id"])
@@ -304,6 +333,7 @@ def build(core: "Core", user: dict) -> dict:
     index = _memory(core, user, net, names)
     contacts = _contacts(core, user, net, names, index)
     _knowledge(core, user, net, names, index, contacts)
+    _recordings(core, user, net, names, index)
     _work(core, user, net, names, index)
     _chats(core, user, net, contacts)
     data = {"nodes": list(net.nodes.values()), "edges": list(net.edges.values())}

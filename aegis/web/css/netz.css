@@ -11,7 +11,7 @@
   --nz-thema: color-mix(in oklab, var(--blob-2) 60%, #ead9ff); --nz-ort: color-mix(in oklab, var(--blob-3) 74%, #d9fbff);
   --nz-ereignis: color-mix(in oklab, var(--blob-2) 42%, #ffa9e4); --nz-firma: color-mix(in oklab, color-mix(in oklab, var(--blob-1), var(--blob-2)) 70%, #ccd2ff);
   --nz-datenbank: color-mix(in oklab, var(--blob-1) 88%, #b7ccff); --nz-dokument: color-mix(in oklab, var(--nz-datenbank) 72%, #1c2750);
-  --nz-akte: color-mix(in oklab, var(--nz-ereignis) 62%, #3a2f66); --nz-gruppe: var(--nz-person); --nz-leise: #8492ba; --nz-ich: #f3f6ff;
+  --nz-akte: color-mix(in oklab, var(--nz-ereignis) 62%, #3a2f66); --nz-gruppe: var(--nz-person); --nz-aufnahme: color-mix(in oklab, var(--nz-ereignis) 55%, #ff8a9b); --nz-leise: #8492ba; --nz-ich: #f3f6ff;
   --nz-text: #e8edfc; --nz-soft: #a3b0d2; --nz-line: color-mix(in oklab, var(--nz-person) 45%, #66749c); --nz-ground: #0b1024;
 }
 :root[data-theme="light"] {
@@ -24,15 +24,15 @@
   --nz-ort: color-mix(in oklab, var(--blob-3) 80%, var(--series-1)); --nz-ereignis: color-mix(in oklab, var(--blob-2) 40%, #ff9fe0);
   --nz-firma: color-mix(in oklab, color-mix(in oklab, var(--blob-1), var(--blob-2)) 74%, var(--series-7)); --nz-datenbank: color-mix(in oklab, var(--blob-1) 55%, var(--accent));
 } }
-:root[data-theme="light"] :where(.nz-list, .nz-memory, .nz-hit, .modal) {
+:root[data-theme="light"] :where(.nz-list, .nz-memory, .nz-hit, .rec-net, .modal) {
   --nz-aegis: var(--accent); --nz-person: color-mix(in oklab, var(--blob-1) 60%, #0d3fb0); --nz-thema: color-mix(in oklab, var(--blob-2) 58%, #5a1fc4);
-  --nz-ort: color-mix(in oklab, var(--blob-3) 50%, #046a80); --nz-ereignis: color-mix(in oklab, var(--blob-2) 30%, #b02a8c);
+  --nz-ort: color-mix(in oklab, var(--blob-3) 50%, #046a80); --nz-ereignis: color-mix(in oklab, var(--blob-2) 30%, #b02a8c); --nz-aufnahme: #b3365c;
   --nz-firma: color-mix(in oklab, var(--blob-1) 40%, #3a35b8); --nz-datenbank: color-mix(in oklab, var(--blob-1) 30%, #1c3f9e); --nz-leise: #66708c; --nz-ich: #1a2340;
 }
 @media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]) :where(.nz-list, .nz-memory, .nz-hit, .modal) {
+  :root:not([data-theme="dark"]) :where(.nz-list, .nz-memory, .nz-hit, .rec-net, .modal) {
     --nz-aegis: var(--accent); --nz-person: color-mix(in oklab, var(--blob-1) 60%, #0d3fb0); --nz-thema: color-mix(in oklab, var(--blob-2) 58%, #5a1fc4);
-    --nz-ort: color-mix(in oklab, var(--blob-3) 50%, #046a80); --nz-ereignis: color-mix(in oklab, var(--blob-2) 30%, #b02a8c);
+    --nz-ort: color-mix(in oklab, var(--blob-3) 50%, #046a80); --nz-ereignis: color-mix(in oklab, var(--blob-2) 30%, #b02a8c); --nz-aufnahme: #b3365c;
     --nz-firma: color-mix(in oklab, var(--blob-1) 40%, #3a35b8); --nz-datenbank: color-mix(in oklab, var(--blob-1) 30%, #1c3f9e); --nz-leise: #66708c; --nz-ich: #1a2340;
   }
 }

@@ -42,6 +42,7 @@ _failed: dict[str, int] = {}                   # conversation → unreadable ans
 _lock = asyncio.Lock()
 
 # Never stored, whatever the model says
+_COUNTED = re.compile(r"\s*\(\d{1,2}\)\s*$")
 _SECRET = re.compile(
     r"(?:passw(?:or|ö)[rt]\w*|password|kennwort|\bpin\b|\btan\b|\bpuk\b|api[- ]?key|zugangscode|geheimzahl|\bcvc\b|\biban\b|"
     r"kreditkarte\w*|credit card|kontonummer)[^.]{0,40}(?:\d|:|„|\"|\bist\b|\blautet\b|\bis\b)"
@@ -229,6 +230,9 @@ class Origin:
     def refused(self, *texts: str) -> bool:
         return any(_SECRET.search(t) for t in texts)
 
+    def summary(self, text: str) -> str:
+        return "" if self.refused(text) else text
+
     def entry(self, name: str, kind: str, aliases: list[Any]) -> tuple[str, list[Any], float | None] | None:
         """The name to store it under and its date – ``None``: not this one."""
         return name, aliases, self._when
@@ -237,8 +241,16 @@ class Origin:
         """Somebody a link names although the answer has no entry for them."""
         return None
 
+    def mentions(self, node: dict) -> bool:
+        """May a link lead to this entry, which was there before and is not in the answer?"""
+        return True
+
     def when(self, text: str) -> float | None:
         return self._when
+
+    def place(self, text: str) -> str | None:
+        """What is kept with a fact as its origin: ``ref``, or more precisely where in the source it stands. ``None``: nowhere, leave it out."""
+        return self.ref
 
     def learned(self, node: dict, when: float | None) -> None:
         """Called for every entry that was stored."""
@@ -277,7 +289,7 @@ def apply(core: "Core", user: dict, data: dict, *, conversation_id: str = "", pr
         key = store.key_of(name)
         if key in me:
             return store.myself(core, uid)
-        return found.get(key) or next((n for n in [store.resolve(known, name)] if n and n["status"] == "aktiv"),
+        return found.get(key) or next((n for n in [store.resolve(known, name)] if n and n["status"] == "aktiv" and origin.mentions(n)),
                                      None) or origin.person(name)
 
     entries = [item for item in _list(data.get("eintraege"))[:origin.limit] if isinstance(item, dict)]
@@ -294,7 +306,7 @@ def apply(core: "Core", user: dict, data: dict, *, conversation_id: str = "", pr
                 continue
             before = {n["id"] for n in known}
             summary = str(item.get("kurz") or "")
-            node = store.upsert(core, uid, placed[0], kind, aliases=placed[1], summary="" if origin.refused(summary) else summary,
+            node = store.upsert(core, uid, placed[0], kind, aliases=placed[1], summary=origin.summary(summary),
                                 private=private, when=placed[2], known=known)
             if node is None:  # the user does not want this one remembered
                 continue
@@ -307,9 +319,10 @@ def apply(core: "Core", user: dict, data: dict, *, conversation_id: str = "", pr
             if fact_id:  # what the user wrote or corrected stays
                 core.db.x("DELETE FROM netz_fakten WHERE id = ? AND node_id = ? AND origin = 'ki'", (fact_id, node["id"]))
         for text in _list(item.get("fakten"))[:MAX_NEW_FACTS]:
-            if isinstance(text, str) and len(text.strip()) >= 6 and not origin.refused(text):
+            text = _COUNTED.sub("", text) if isinstance(text, str) and numbers else text  # small models repeat a known fact with its number
+            if isinstance(text, str) and len(text.strip()) >= 6 and not origin.refused(text) and (place := origin.place(text)) is not None:
                 learned["fakten"] += store.add_fact(core, uid, node["id"], text, private=private, when=origin.when(text),
-                                                    conversation_id=origin.ref) is not None
+                                                    conversation_id=place) is not None
     for item in links[:origin.limit * 4]:
         if not isinstance(item, dict):
             continue
@@ -363,7 +376,7 @@ async def run_due(core: "Core") -> int:
         return 0
     count = 0
     async with _lock:
-        from . import whatsapp
+        from . import aufnahmen, whatsapp
 
         for user in core.db.q("SELECT * FROM users WHERE active = 1"):
             for conv in due(core, user["id"]):
@@ -378,6 +391,7 @@ async def run_due(core: "Core") -> int:
             if store.prefs(core, user["id"])["nachholen"] and not open_count(core, user["id"]):
                 core.db.x("UPDATE netz_prefs SET nachholen = 0, updated_at = ? WHERE user_id = ?", (now(), user["id"]))
         try:
+            count += await aufnahmen.run_due(core)
             count += await whatsapp.run_due(core)
         except (LLMError, store.NetzError) as exc:
             log.info("Wissensnetz wartet: %s", exc)
@@ -406,7 +420,7 @@ async def loop(core: "Core") -> None:
 
 
 def progress_items(core: "Core", user: dict) -> list[dict]:
-    from . import whatsapp
+    from . import aufnahmen, whatsapp
 
     out = []
     total = store.prefs(core, user["id"])["nachholen"]
@@ -415,6 +429,10 @@ def progress_items(core: "Core", user: dict) -> list[dict]:
         done = max(0, total - left)
         out.append({"titel": "Wissensnetz: frühere Gespräche", "prozent": 100 * done / total,
                     "stand": f"{done} von {total} Gesprächen gelesen", "link": "#/netz"})
+    recs = aufnahmen.status(core, user)
+    if recs and recs["on"] and recs["model"] and recs["left"] and store.prefs(core, user["id"])["auto"]:
+        out.append({"titel": "Wissensnetz: Aufnahmen", "prozent": 100 * recs["read"] / (recs["read"] + recs["left"]),
+                    "stand": f"{recs['read']} von {recs['read'] + recs['left']} Aufnahmen gelesen", "link": "#/netz"})
     chats = whatsapp.status(core, user)
     if chats and chats["run"]:
         total = chats["run"]["total"]

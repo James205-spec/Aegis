@@ -231,6 +231,23 @@ def chat_source(core: "Core", user_id: int, node_id: str, chat_id: str, when: fl
               (_hash(node_id, "wa:" + chat_id), user_id, node_id, chat_id, when))
 
 
+def recording_source(core: "Core", user_id: int, node_id: str, recording_id: str, when: float) -> None:
+    """The recording an entry comes from (see ``aufnahmen``)."""
+    core.db.x("INSERT OR IGNORE INTO netz_rec_quellen(id, user_id, node_id, recording_id, created_at) VALUES(?,?,?,?,?)",
+              (_hash(node_id, "rec:" + recording_id), user_id, node_id, recording_id, when))
+
+
+def drop_unsourced(core: "Core", node_ids) -> None:
+    """After a chat or a recording is gone: learned entries nothing else speaks for go too."""
+    for node_id in node_ids:
+        core.db.x("DELETE FROM netz_knoten WHERE id = ? AND origin = 'ki' AND kind != 'ich' AND status = 'aktiv' "
+                  "AND NOT EXISTS (SELECT 1 FROM netz_fakten f WHERE f.node_id = netz_knoten.id) "
+                  "AND NOT EXISTS (SELECT 1 FROM netz_quellen q WHERE q.node_id = netz_knoten.id) "
+                  "AND NOT EXISTS (SELECT 1 FROM netz_wa_quellen w WHERE w.node_id = netz_knoten.id) "
+                  "AND NOT EXISTS (SELECT 1 FROM netz_rec_quellen r WHERE r.node_id = netz_knoten.id)", (node_id,))
+        core.db.x("UPDATE netz_knoten SET summary = '' WHERE id = ? AND origin = 'ki'", (node_id,))  # may stem from there
+
+
 def _same_fact(a: str, b: str) -> bool:
     x, y = ({stem(t) for t in query_terms(t_)} for t_ in (a, b))
     digits = [{t for t in s if any(c.isdigit() for c in t)} for s in (x, y)]
@@ -303,7 +320,7 @@ def link(core: "Core", user_id: int, a: str, b: str, label: str = "", *, private
                       (a, b, label, origin, row["id"]))
         if row["privat"] and not private:
             core.db.x("UPDATE netz_kanten SET privat = 0 WHERE id = ?", (row["id"],))
-        if row["quelle"].startswith("wa:") and not source.startswith("wa:"):  # known without WhatsApp too
+        if row["quelle"].startswith(("wa:", "rec:")) and not source.startswith(("wa:", "rec:")):  # known from a conversation too
             core.db.x("UPDATE netz_kanten SET quelle = ? WHERE id = ?", (source, row["id"]))
         edge_id = row["id"]
     else:
@@ -365,6 +382,8 @@ def merge(core: "Core", user_id: int, keep_id: str, gone_id: str) -> dict:
             source(core, user_id, keep_id, row["conversation_id"], row["created_at"])
         for row in core.db.q("SELECT chat_id, created_at FROM netz_wa_quellen WHERE node_id = ?", (gone_id,)):
             chat_source(core, user_id, keep_id, row["chat_id"], row["created_at"])
+        for row in core.db.q("SELECT recording_id, created_at FROM netz_rec_quellen WHERE node_id = ?", (gone_id,)):
+            recording_source(core, user_id, keep_id, row["recording_id"], row["created_at"])
         core.db.x("UPDATE gift_ideas SET node_id = ? WHERE node_id = ?", (keep_id, gone_id))
         names = _alias_list(keep["name"], [*keep["aliases"], *([] if keep["kind"] == "ich" else names_of(gone))])
         core.db.x("UPDATE netz_knoten SET aliases = ?, summary = ?, privat = ?, mentions = mentions + ?, updated_at = ? "
@@ -379,7 +398,7 @@ def forget(core: "Core", user_id: int, node_id: str, *, block: bool = False) -> 
     row = node(core, user_id, node_id)
     with core.db.tx():
         if block and row["kind"] != "ich":
-            for table, column in (("netz_fakten", "node_id"), ("netz_quellen", "node_id"), ("netz_wa_quellen", "node_id"),
+            for table, column in (("netz_fakten", "node_id"), ("netz_quellen", "node_id"), ("netz_wa_quellen", "node_id"), ("netz_rec_quellen", "node_id"),
                                   ("netz_kanten", "a"), ("netz_kanten", "b"), ("gift_ideas", "node_id")):
                 core.db.x(f"DELETE FROM {table} WHERE {column} = ?", (node_id,))
             core.db.x("UPDATE netz_knoten SET status = 'gesperrt', summary = '', mentions = 0, updated_at = ? WHERE id = ?",
@@ -411,7 +430,8 @@ def prefs(core: "Core", user_id: int) -> dict:
         ts = now()
         core.db.x("INSERT OR IGNORE INTO netz_prefs(user_id, auto, seit, updated_at) VALUES(?,1,?,?)", (user_id, ts, ts))
         row = core.db.one("SELECT * FROM netz_prefs WHERE user_id = ?", (user_id,))
-    row["auto"], row["whatsapp"] = bool(row["auto"]), bool(row["whatsapp"])
+    for name in ("auto", "whatsapp", "aufnahmen", "rec_alle"):
+        row[name] = bool(row[name])
     return row
 
 

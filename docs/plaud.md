@@ -49,6 +49,12 @@ thought two days later and the call about it. The folders are at the top of the 
 
 Topics can be turned off under Settings → Recordings. They can be downloaded as a PDF.
 
+## In the knowledge net
+
+Since 0.167.0 Ægis also connects recordings with everything else it knows. The page of a recording and of a topic shows which people, companies,
+places and topics it has to do with; a tap leads into the [knowledge net](knowledge-graph.md#reading-recordings). A folder stands there as a topic,
+with its recordings and whatever was learned from them around it.
+
 ## Connect
 
 1. In the Plaud app, turn on **Private Cloud Sync**. Without it the recordings stay on the phone, and Plaud has nothing to hand out.
@@ -96,6 +102,6 @@ everyone with access to that knowledge base can read it. Deleting a recording in
   `auswerten.py` what is made of them, `themen.py` topics,
   `store.py` data, `telegram.py`; tools in `aegis/agent/plaud_tools.py`, API in `aegis/routers/plaud.py`.
 - Plaud has two kinds of accounts with different tools. `Reader` finds out which one it is.
-- Tests: `tests/test_plaud.py`, `tests/test_plaud_themen.py` and `node e2e/aufnahmen.mjs` (screenshots 1640–1649, 1660–1664 and 1670–1673) run against a stand-in (`tests/plaud_server.py`).
+- Tests: `tests/test_plaud.py`, `tests/test_plaud_themen.py` and `node e2e/aufnahmen.mjs` (screenshots 1640–1649, 1660–1664 and 1670–1677) run against a stand-in (`tests/plaud_server.py`).
   The sign-in and the older kind of account were also checked against Plaud's published server (`@plaud-ai/mcp` 0.3.20) with made-up data. A
   real Plaud account and the newer kind of account have not been tried yet.

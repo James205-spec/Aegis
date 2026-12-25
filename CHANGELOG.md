@@ -5,6 +5,19 @@ itself; Mac and PC fetch it from the Pi – or, without a server, from GitHub �
 [Updates](docs/builds.md)). There is no GitHub build.
 The entries up to 0.82.2 are short summaries.
 
+## 0.167.0 – 2026-12-25
+
+### Recordings in the knowledge net
+
+- **Ægis reads your recordings into the [knowledge net](docs/knowledge-graph.md#reading-recordings):** people, companies, places, events and
+  topics from calls, meetings and notes, connected with what it already knows. Each fact leads back to the place in the recording.
+- **Folders are topics:** everything learned from a recording hangs on the topic of its folder, recordings included. Renaming a folder or
+  moving a recording changes the net too, and new folders take their names from topics the net already knows.
+- **On the pages of recordings and topics** a new panel shows what they have to do with in the net.
+- Recordings of the last 30 days are read by themselves, older ones on request. Switch, chat and Telegram (`/gedaechtnis aufnahmen`)
+  included. Deleting a recording takes back what was learned only from it.
+- An entry of the net opened by a link now stands in the middle of the picture.
+
 ## 0.166.0 – 2026-12-25
 
 ### Recordings: topics with a mind map

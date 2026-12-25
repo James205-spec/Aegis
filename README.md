@@ -153,7 +153,8 @@ of every area: **[docs/setup.md](docs/setup.md)**.
 - **Tasks** (kanban with assignees and due dates), **scheduled jobs**, “My day” and a daily briefing.
 - **Recordings from a Plaud recorder:** Ægis tells your own to-dos, phone calls and meetings apart. To-dos go to the task board, a
   call becomes a call note, a meeting becomes minutes, each point with the quote it rests on. Recordings about the same project come together in one topic,
-  with a mind map of your thoughts and next steps ([details](docs/plaud.md)).
+  with a mind map of your thoughts and next steps, and what was said becomes part of the [knowledge net](docs/knowledge-graph.md#reading-recordings)
+  ([details](docs/plaud.md)).
 - **WhatsApp agent:** from your *own* exported chats – who you have not heard from in a while, your writing style, drafts
   in your style on request (Ægis never sends). Optional **well-being** self-check, only for yourself.
 - **AI radar:** new models from the providers, Hugging Face, GitHub and blogs – checked every minute, pushed to your phone.

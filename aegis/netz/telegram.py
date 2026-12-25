@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from . import erinnern, graph, store, whatsapp
+from . import aufnahmen, erinnern, graph, store, whatsapp
 
 if TYPE_CHECKING:
     from ..core import Core
@@ -34,6 +34,31 @@ def _whatsapp(core: "Core", user: dict, wish: str) -> str:
     return f"Alle WhatsApp-Chats sind gelesen ({_number(state['messages'])} Nachrichten). Neue Nachrichten kommen von selbst dazu."
 
 
+def _recordings(core: "Core", user: dict, wish: str) -> str:
+    """/gedaechtnis aufnahmen: how many recordings are read; "an", "aus", and "alle" for the older ones."""
+    if wish in ("an", "ein", "aus"):
+        aufnahmen.set_on(core, user, wish != "aus")
+    if wish in ("alle", "all"):
+        try:
+            aufnahmen.read_older(core, user)
+        except store.NetzError as exc:
+            return str(exc)
+    state = aufnahmen.status(core, user)
+    if state is None:
+        return "Es sind noch keine Aufnahmen da."
+    if not state["on"]:
+        return "Ægis liest keine Aufnahmen für das Wissensnetz. Was schon gemerkt ist, bleibt.\nZum Einschalten: /gedaechtnis aufnahmen an"
+    lines = [f"Ægis liest Ihre Aufnahmen ins Wissensnetz: noch {_number(state['left'])} von {_number(state['total'])}." if state["left"] else
+             f"Im Wissensnetz gelesen: {_number(state['read'])} von {_number(state['total'])} Aufnahmen."]
+    if not store.prefs(core, user["id"])["auto"]:
+        lines.append("Bitte zuerst „Automatisch merken“ einschalten.")
+    if not state["model"]:
+        lines.append("Dafür ist kein Sprachmodell eingerichtet (Einstellungen → Aufnahmen).")
+    if state["older"]:
+        lines.append(f"Älter als 30 Tage und noch nicht gelesen: {_number(state['older'])}\nAuch diese lesen: /gedaechtnis aufnahmen alle")
+    return "\n".join([*lines, "Zum Ausschalten: /gedaechtnis aufnahmen aus"])
+
+
 async def answer(core: "Core", user: dict, argument: str) -> str:
     argument = argument.strip()
     if argument.lower() in ("an", "ein", "aus"):
@@ -42,6 +67,8 @@ async def answer(core: "Core", user: dict, argument: str) -> str:
             "Ægis merkt sich ab jetzt nichts mehr von selbst. Das bisherige Wissensnetz bleibt."
     if argument.lower().split(" ")[0] == "whatsapp":
         return _whatsapp(core, user, argument.lower().removeprefix("whatsapp").strip())
+    if argument.lower().split(" ")[0] in ("aufnahmen", "recordings"):
+        return _recordings(core, user, " ".join(argument.lower().split(" ")[1:]).strip())
     if argument.lower().startswith("vergiss "):
         name = argument[8:].strip()
         hits = store.find(core, user["id"], name)
@@ -67,4 +94,6 @@ async def answer(core: "Core", user: dict, argument: str) -> str:
             if names:
                 lines.append(f"• {title}: " + ", ".join(names[:12]) + (" …" if len(names) > 12 else ""))
         lines += ["", "Mehr zu einem Eintrag: /gedaechtnis und der Name."]
+        if aufnahmen.status(core, user):
+            lines.append("Was aus Tonaufnahmen gelesen ist: /gedaechtnis aufnahmen")
     return "\n".join(lines) if lines else "Ich habe mir noch nichts dauerhaft gemerkt."

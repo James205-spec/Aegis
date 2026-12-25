@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 
 from ..core import Core
 from ..deps import current_user, get_core
-from ..netz import graph, merken, store, whatsapp
+from ..netz import aufnahmen, graph, merken, store, whatsapp
 
 router = APIRouter(prefix="/api/netz", tags=["netz"])
 
@@ -48,6 +48,7 @@ class MergeBody(BaseModel):
 class PrefsBody(BaseModel):
     auto: bool | None = None
     whatsapp: bool | None = None  # read the imported WhatsApp chats too
+    aufnahmen: bool | None = None  # read recordings
 
 
 @contextmanager
@@ -65,7 +66,8 @@ def _status(core: Core, user: dict) -> dict:
     waiting = merken.open_count(core, user["id"])
     return {"counts": store.counts(core, user["id"]), "auto": prefs["auto"], "older": merken.older_count(core, user["id"]),
             "catching_up": {"total": prefs["nachholen"], "left": waiting} if prefs["nachholen"] and waiting else None,
-            "waiting": merken.waiting(core), "here": not core.sync.is_client(), "whatsapp": whatsapp.status(core, user)}
+            "waiting": merken.waiting(core), "here": not core.sync.is_client(), "whatsapp": whatsapp.status(core, user),
+            "aufnahmen": aufnahmen.status(core, user)}
 
 
 def _ref(core: Core, user: dict, node_id: str) -> str:
@@ -104,10 +106,17 @@ def details(node_id: str, user: dict = Depends(current_user), core: Core = Depen
                                          "href": f"#/whatsapp/kontakt/{r['contact_id']}" if r["contact_id"] else "#/whatsapp/kontakte"}
              for r in core.db.q("SELECT c.id, c.title, c.contact_id, k.name FROM social_chats c LEFT JOIN social_contacts k ON "
                                 "k.id = c.contact_id WHERE c.user_id = ?", (uid,))}
+    recs = {r["id"]: r["title"] for r in core.db.q("SELECT id, title FROM recordings WHERE user_id = ? AND status = 'fertig'", (uid,))}
+
+    def recording(origin: str) -> dict | None:
+        rec_id, _, at = origin.removeprefix(aufnahmen.PREFIX).partition(":")
+        if not origin.startswith(aufnahmen.PREFIX) or rec_id not in recs:
+            return None
+        return {"name": recs[rec_id], "href": f"#/aufnahmen/{rec_id}" + (f"?t={at}" if at else "")}
     facts = [{"id": f["id"], "text": f["text"], "private": f["privat"], "origin": f["origin"],
               "date": dt.date.fromtimestamp(f["created_at"]).isoformat(),
               "chat": {"id": f["conversation_id"], "title": titles[f["conversation_id"]]} if f["conversation_id"] in titles else None,
-              "whatsapp": chats.get(f["conversation_id"])}
+              "whatsapp": chats.get(f["conversation_id"]), "aufnahme": recording(f["conversation_id"])}
              for f in reversed(store.facts(core, uid, n["id"]))]
     return {"id": "ich" if n["kind"] == "ich" else "k:" + n["id"], "kind": n["kind"], "name": n["name"], "aliases": n["aliases"],
             "summary": n["summary"], "private": n["privat"], "facts": facts, "mentions": n["mentions"],
@@ -195,6 +204,26 @@ def set_prefs(body: PrefsBody, user: dict = Depends(current_user), core: Core = 
         if body.whatsapp is not None:
             whatsapp.set_on(core, user, body.whatsapp)
             core.audit("netz_whatsapp", "an" if body.whatsapp else "aus", user)
+        if body.aufnahmen is not None:
+            aufnahmen.set_on(core, user, body.aufnahmen)
+            core.audit("netz_aufnahmen", "an" if body.aufnahmen else "aus", user)
+    return _status(core, user)
+
+
+@router.post("/aufnahmen")
+def read_older_recordings(user: dict = Depends(current_user), core: Core = Depends(get_core)):
+    """Read the recordings that are older than 30 days too."""
+    with _errors(core, user):
+        aufnahmen.read_older(core, user)
+    return _status(core, user)
+
+
+@router.delete("/aufnahmen")
+def forget_recordings(user: dict = Depends(current_user), core: Core = Depends(get_core)):
+    """Takes back everything learned from recordings; the recordings themselves stay."""
+    with _errors(core, user):
+        aufnahmen.forget_all(core, user["id"])
+    core.audit("netz_aufnahmen", "gelöscht", user)
     return _status(core, user)
 
 

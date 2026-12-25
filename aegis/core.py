@@ -647,9 +647,9 @@ class Core:
         if columns and "quelle" not in columns:  # Knowledge graph from WhatsApp chats (0.158.0)
             self.db.x("ALTER TABLE netz_kanten ADD COLUMN quelle TEXT NOT NULL DEFAULT ''")
         columns = {row["name"] for row in self.db.q("PRAGMA table_info(netz_prefs)")}
-        for name in ("whatsapp", "wa_lauf", "wa_offen"):
+        for name, default in (("whatsapp", 0), ("wa_lauf", 0), ("wa_offen", 0), ("aufnahmen", 1), ("rec_alle", 0)):  # recordings: 0.167.0
             if columns and name not in columns:
-                self.db.x(f"ALTER TABLE netz_prefs ADD COLUMN {name} INTEGER NOT NULL DEFAULT 0")
+                self.db.x(f"ALTER TABLE netz_prefs ADD COLUMN {name} INTEGER NOT NULL DEFAULT {default}")
         columns = {row["name"] for row in self.db.q("PRAGMA table_info(attachments)")}
         if "meta" not in columns:
             self.db.x("ALTER TABLE attachments ADD COLUMN meta TEXT NOT NULL DEFAULT ''")

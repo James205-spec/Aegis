@@ -28,6 +28,7 @@ export const KINDS = {
   ki: { color: '--nz-aegis', shape: 'hexagon', size: 6, icon: 'cpu', orb: true },
   chat: { color: '--nz-leise', shape: 'ring', size: 3.2, icon: 'chat' },
   gruppe: { color: '--nz-gruppe', shape: 'ring', size: 6.5, icon: 'bubbles', name: true },
+  aufnahme: { color: '--nz-aufnahme', shape: 'ring', size: 4.8, icon: 'mic' },
   notiz: { color: '--nz-leise', shape: 'circle', size: 2.8, icon: 'pen' },
   merksatz: { color: '--nz-leise', shape: 'circle', size: 2.4, icon: 'memory' },
 };
@@ -98,7 +99,7 @@ export function createGraph(host, options = {}) {
   let width = 0; let height = 0; let dpr = 1;
   const cam = { x: 0, y: 0, k: 1 };
   let goal = null;           // camera target while it glides
-  let follow = true;         // keep everything in view until the user moves the camera
+  let follow = true;         // keep everything (or only these nodes) in view until the user moves the camera
   let alpha = 0; let alphaTarget = 0;
   let hover = -1; let selected = -1; let marked = null;
   let mix = 0;               // 0 = everything normal, 1 = the rest fully dimmed
@@ -167,6 +168,7 @@ export function createGraph(host, options = {}) {
     const old = index;
     const before = nodes;
     const fresh = [];
+    if (follow !== true) follow = false;  // the numbers of the nodes change
     index = new Map();
     nodes = newNodes.map((raw, i) => {
       const was = old.has(raw.id) ? before[old.get(raw.id)] : null;
@@ -204,7 +206,7 @@ export function createGraph(host, options = {}) {
     let steps = calm() ? 400 : 120;
     while (steps > 0 && alpha > 0.005 && performance.now() < until) { tick(); steps -= 1; }
     if (calm()) alpha = 0;
-    if (follow) { const box = bounds(); if (box) Object.assign(cam, box); }
+    if (follow) { const box = followed(); if (box) Object.assign(cam, box); }
   }
 
   // --- Forces (velocity Verlet with cooling, many-body force by Barnes–Hut) ----------------------------------------
@@ -303,15 +305,16 @@ export function createGraph(host, options = {}) {
     const w = Math.max(60, width - pad.left - pad.right); const hgt = Math.max(60, height - pad.top - pad.bottom);
     return { pad, w, hgt, shape: width ? w / hgt : 1 };
   }
-  function bounds(ids = null) {
+  function bounds(ids = null, closest = mini ? 1.5 : 2) {
     const list = (ids ? ids.map((i) => nodes[i]) : nodes).filter((n) => n && seen(n));
     if (!list.length || !width) return null;
     let x0 = Infinity; let y0 = Infinity; let x1 = -Infinity; let y1 = -Infinity;
     for (const n of list) { const r = n.r || 8; x0 = Math.min(x0, n.x - r); x1 = Math.max(x1, n.x + r); y0 = Math.min(y0, n.y - r); y1 = Math.max(y1, n.y + r); }
     const { pad, w, hgt } = room();
-    const k = clamp(Math.min(w / (x1 - x0 + 40), hgt / (y1 - y0 + 40)), 0.08, mini ? 1.5 : 2);
+    const k = clamp(Math.min(w / (x1 - x0 + 40), hgt / (y1 - y0 + 40)), 0.08, closest);
     return { k, x: (x0 + x1) / 2 - (pad.left - pad.right) / 2 / k, y: (y0 + y1) / 2 - (pad.top - pad.bottom) / 2 / k };
   }
+  const followed = () => (follow === true ? bounds() : bounds(follow, 1.6));
   function moveTo(target) {
     if (!target) return;
     if (calm()) { Object.assign(cam, target); goal = null; } else goal = target;
@@ -509,7 +512,7 @@ export function createGraph(host, options = {}) {
       for (let i = clamp(Math.round(dt / 17), 1, 4); i > 0; i -= 1) tick();
       busy = true; dirty = true;
     } else if (alpha) { alpha = 0; remember(); }
-    if (follow && busy && !goal) { const box = bounds(); if (box) { const f = 1 - 0.88 ** (dt / 16); cam.x += (box.x - cam.x) * f; cam.y += (box.y - cam.y) * f; cam.k += (box.k - cam.k) * f; } }
+    if (follow && busy && !goal) { const box = followed(); if (box) { const f = 1 - 0.88 ** (dt / 16); cam.x += (box.x - cam.x) * f; cam.y += (box.y - cam.y) * f; cam.k += (box.k - cam.k) * f; } }
     if (goal) {
       const f = 1 - 0.82 ** (dt / 16);
       cam.x += (goal.x - cam.x) * f; cam.y += (goal.y - cam.y) * f; cam.k += (goal.k - cam.k) * f;
@@ -654,7 +657,7 @@ export function createGraph(host, options = {}) {
       if (nodes.some((n) => !places.has(n.id))) { alpha = 1; warmUp(); }
     }
     canvas.width = Math.round(w * dpr); canvas.height = Math.round(hgt * dpr);
-    if (follow) { const box = bounds(); if (box) { if (first) Object.assign(cam, box); else goal = box; } }
+    if (follow) { const box = followed(); if (box) { if (first) Object.assign(cam, box); else goal = box; } }
     dirty = true; wake();
   });
   resize.observe(host);
@@ -669,7 +672,7 @@ export function createGraph(host, options = {}) {
     select(id, { center = false } = {}) {
       const next = id !== null && index.has(id) ? index.get(id) : -1;
       if (next !== selected) { selected = next; lightUp(); }
-      if (next >= 0 && center) { follow = false; const box = bounds([next, ...near[next]]); if (box) moveTo({ ...box, k: Math.min(box.k, 1.6) }); }
+      if (next >= 0 && center) { follow = [next, ...near[next]]; moveTo(followed()); } else if (follow !== true) follow = false;
       dirty = true; wake();
     },
     /** Search: only these stay bright (null = all). */

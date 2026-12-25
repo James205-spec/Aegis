@@ -5,7 +5,7 @@ import { del, get, post } from '../api.js';
 import { t, tn } from '../i18n.js';
 import { onLongPress } from '../native.js';
 import { actionSheet, clear, confirmDialog, field, h, icon, markdown, modal, relTime, toast, whenDropdownsClosed } from '../ui.js';
-import { KINDS, busy, clock, dayLabel, kindName, length, taskRow, time } from './aufnahmen-teile.js';
+import { KINDS, busy, clock, dayLabel, drawNet, kindName, length, taskRow, time } from './aufnahmen-teile.js';
 import { renderThema, topicCards, topicSheet } from './themen.js';
 
 /** The user corrects the kind; Ægis then reads the recording again. "run" gets the changed recording. */
@@ -210,6 +210,7 @@ async function recording(main, id, query) {
   const report = h('section', { class: 'panel glass rec-report' });
   const summary = h('section', { class: 'panel glass rec-summary' });
   const tasks = h('section', { class: 'panel glass rec-tasks' });
+  const net = h('section', { class: 'panel glass rec-net' });
   const text = h('section', { class: 'panel glass rec-text' });
   const update = (next) => { rec = next; draw(); main.querySelector('.rec-cols')?.classList.remove('single'); };
   const changed = async () => update(await get(`/aufnahmen/${rec.id}`));
@@ -237,6 +238,7 @@ async function recording(main, id, query) {
     clear(summary, made ? h('details', {}, h('summary', {}, icon('doc', 17), t('rec.summary'), by), words) : [h('h2', {}, icon('doc', 17), t('rec.summary'), by), words]);
     const search = h('button', { class: 'btn small', type: 'button', onClick: async () => { const next = await busy(search, () => post(`/aufnahmen/${rec.id}/auswerten`)); if (next) update(next); } }, icon('spark', 14), t(rec.analysed ? 'rec.analyseAgain' : 'rec.analyse'));
     tasks.hidden = !rec.segments.length;
+    drawNet(net, rec.netz, `rec:${rec.id}`);
     const todo = rec.kind === 'todo';
     const all = h('button', { class: 'btn small', type: 'button', onClick: async () => { if (await busy(all, () => post(`/aufnahmen/${rec.id}/board`))) { toast(t('rec.onBoard')); await changed(); } } }, icon('tasks', 14), t('rec.allToBoard'));
     const list = (items) => h('ul', {}, items.map((task) => taskRow(task, changed, { jump: timed ? jump : null })));
@@ -278,7 +280,7 @@ async function recording(main, id, query) {
     h('div', { class: 'page-head' }, h('div', {}, h('h1', {}, title), h('p', { class: 'muted' }, facts), kindBar), h('div', { class: 'rec-head' },
       rec.segments.length ? h('a', { class: 'btn', href: `#/chat?text=${encodeURIComponent(t('rec.askText', { title }))}` }, icon('chat', 16), t('rec.ask')) : null, menu)),
     audio ? h('div', { class: 'rec-player' }, audio) : null,
-    h('div', { class: `rec-cols ${rec.segments.length || rec.summary ? '' : 'single'}` }, h('div', {}, report, tasks, summary), text)));
+    h('div', { class: `rec-cols ${rec.segments.length || rec.summary ? '' : 'single'}` }, h('div', {}, report, tasks, net, summary), text)));
   audio?.addEventListener('error', () => { if (audio.networkState === HTMLMediaElement.NETWORK_NO_SOURCE) toast(t('rec.noSound'), 'error'); });
   audio?.addEventListener('timeupdate', () => {
     const now = audio.currentTime * 1000;

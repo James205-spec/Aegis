@@ -452,12 +452,7 @@ def forget_chats(core: "Core", user_id: int, chat_ids: list[str], contact: dict 
                     db.x("DELETE FROM netz_fakten WHERE user_id = ? AND node_id = ? AND conversation_id LIKE 'wa:%'", (user_id, node["id"]))
                     db.x("DELETE FROM netz_wa_quellen WHERE node_id = ?", (node["id"],))
                     touched.add(node["id"])
-        for node_id in touched:
-            db.x("DELETE FROM netz_knoten WHERE id = ? AND origin = 'ki' AND kind != 'ich' AND status = 'aktiv' "
-                 "AND NOT EXISTS (SELECT 1 FROM netz_fakten f WHERE f.node_id = netz_knoten.id) "
-                 "AND NOT EXISTS (SELECT 1 FROM netz_quellen q WHERE q.node_id = netz_knoten.id) "
-                 "AND NOT EXISTS (SELECT 1 FROM netz_wa_quellen w WHERE w.node_id = netz_knoten.id)", (node_id,))
-            db.x("UPDATE netz_knoten SET summary = '' WHERE id = ? AND origin = 'ki'", (node_id,))  # may stem from the chat
+        store.drop_unsourced(core, touched)
     graph.touch(core, user_id)
 
 

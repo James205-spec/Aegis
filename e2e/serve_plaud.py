@@ -1,7 +1,7 @@
 """Starts Ægis for the browser test of the recordings page (e2e/aufnahmen.mjs).
 
 A stand-in plays Plaud's server (tests/plaud_server.py), a scripted model tells to-dos, calls and meetings apart and reads them, and puts
-those about the same project into one topic. ``POST /e2e/zustimmen`` plays the user who
+those about the same project into one topic; it also reads them for the knowledge net (``POST /e2e/netz`` does one round). ``POST /e2e/zustimmen`` plays the user who
 agrees on Plaud's page and returns the address Plaud sends the browser to; ``POST /e2e/neu`` records one more conversation. No network
 needed. With ``AEGIS_E2E_ENGLISH=1`` the conversations are English, for the pictures in the docs.
 """
@@ -25,6 +25,7 @@ sys.path.insert(0, str(ROOT))
 
 from aegis.app import create_app  # noqa: E402
 from aegis.config import Config  # noqa: E402
+from aegis.netz import merken  # noqa: E402
 from aegis.osint import ai  # noqa: E402
 from aegis.plaud import auswerten  # noqa: E402
 from tests.plaud_server import PlaudServer, recording  # noqa: E402
@@ -185,7 +186,43 @@ EN = {
     "fire_state": "The conversion starts in February with the floor. The fire safety inspector comes in the second week of January and needs the floor plan.",
     "fire_map": [("Floor", [("The old floor comes out first.", "The floor has to go first"), ("A pipe runs underneath and has to stay clear.", "The old pipe runs underneath")]),
                  ("Fire safety", [("The inspector is free from the second week of January.", "the fire safety inspector is only free in the second week of January")])]}
+# What the scripted model reads out of the recordings for the knowledge net: title → entries (name, kind, what it is, facts) and links
+NET = {
+    0: ([("Henrik", "person", "Baut den neuen Boden in der Lagerhalle", ["Henrik schickt bis Montag das Angebot für den neuen Boden."]),
+         ("Mara", "person", "Plant die Lieferungen", ["Mara verschiebt die Lieferung der Regale um eine Woche."]),
+         ("Baubeginn", "ereignis", "Der Umbau beginnt im Februar", ["Der Umbau beginnt im Februar mit dem Boden."])], [("Henrik", "Baubeginn", "macht den Boden")]),
+    1: ([("Emre", "person", "Disponent bei der Spedition Hansen", ["Emre holt am Donnerstag um neun Uhr vierzehn Paletten an Rampe zwei ab."]),
+         ("Spedition Hansen", "firma", "Holt die Paletten ab", ["Die Spedition Hansen nimmt vierzehn Paletten mit, das kostet achtzig Euro mehr."])],
+        [("Emre", "Spedition Hansen", "arbeitet bei")]),
+    2: ([("Greta", "person", "Kollegin im Laden", ["Greta übernimmt die Einarbeitung der beiden Aushilfen."])], []),
+    3: ([("Hafen", "ort", "", ["Das Café soll Blick auf den Hafen haben."])], []),
+    4: ([("Bäckerei Lindner", "firma", "Könnte den Kuchen liefern", ["Kuchen könnte von der Bäckerei Lindner kommen."])], []),
+    5: ([("Behrens", "person", "Ansprechpartner bei der Hausverwaltung", ["Behrens sagt, das Café braucht eine Nutzungsänderung vom Bauamt.", "Behrens rechnet mit drei Monaten für die Genehmigung."]),
+         ("Hausverwaltung Nordhafen", "firma", "Verwaltet die Halle", []), ("Bauamt", "firma", "Genehmigt die Nutzungsänderung", ["Das Bauamt muss die Nutzungsänderung genehmigen."])],
+        [("Behrens", "Hausverwaltung Nordhafen", "arbeitet bei")]),
+    6: ([("Brandschutzprüfer", "person", "Prüft den Umbau", ["Der Brandschutzprüfer hat erst in der zweiten Januarwoche Zeit."])], [])}
+NET_EN = {
+    0: ([("Henry", "person", "Builds the new floor in the warehouse", ["Henry sends the quote for the new floor by Monday."]),
+         ("Mara", "person", "Plans the deliveries", ["Mara moves the delivery of the shelves back by a week."]),
+         ("Start of the works", "ereignis", "The conversion starts in February", ["The conversion starts in February with the floor."])], [("Henry", "Start of the works", "does the floor")]),
+    1: ([("Emre", "person", "Dispatcher at Hansen Haulage", ["Emre collects fourteen pallets at ramp two on Thursday at nine."]),
+         ("Hansen Haulage", "firma", "Collects the pallets", ["Hansen Haulage takes fourteen pallets for eighty euros more."])], [("Emre", "Hansen Haulage", "works for")]),
+    2: ([("Greta", "person", "Colleague in the shop", ["Greta trains the two temporary staff."])], []),
+    3: ([("Harbour", "ort", "", ["The café should have a view of the harbour."])], []),
+    4: ([("Lindner’s bakery", "firma", "Could supply the cakes", ["The cakes could come from Lindner’s bakery."])], []),
+    5: ([("Behrens", "person", "Contact at the property manager", ["Behrens says the café needs a change-of-use permit from the building authority.", "Behrens counts on three months for the permit."]),
+         ("Northport Property Management", "firma", "Manages the hall", []), ("Building authority", "firma", "Permits the change of use", ["The building authority has to permit the change of use."])],
+        [("Behrens", "Northport Property Management", "works for")]),
+    6: ([("Fire safety inspector", "person", "Checks the conversion", ["The fire safety inspector is only free in the second week of January."])], [])}
 TEXT = EN if ENGLISH else DE
+
+
+def for_the_net(text: str) -> str:
+    """The scripted answer for the knowledge net (aegis/netz/aufnahmen.py)."""
+    titles = [*TEXT["titles"][:3], *(title for title, *_ in TEXT["cafe"]), TEXT["fire"][0]]
+    nodes, links = next((found for n, found in (NET_EN if ENGLISH else NET).items() if f"Titel: {titles[n]}\n" in text), ([], []))
+    return json.dumps({"eintraege": [{"name": name, "art": kind, "kurz": about, "fakten": facts} for name, kind, about, facts in nodes],
+                       "verbindungen": [{"von": a, "zu": b, "was": label} for a, b, label in links]})
 
 
 def tone(seconds: int = 90) -> bytes:
@@ -226,6 +263,8 @@ def main() -> None:
 
     async def ask(core, target, messages, temperature=0.1):
         text = messages[0]["content"]
+        if text.startswith("Du pflegst das Wissensnetz"):
+            return for_the_net(messages[1]["content"]), "Demo"
         if "<aufnahmen>" in text:  # which recordings belong together?
             marks = {line.split("„")[1].split("“ (")[0]: line.split(":")[0] for line in text.split("<aufnahmen>")[1].split("</aufnahmen>")[0].strip().splitlines()}
             groups = [[title for title, *_ in TEXT["cafe"]], [TEXT["titles"][0], TEXT["fire"][0]]]
@@ -272,6 +311,12 @@ def main() -> None:
     def another():
         plaud.recordings.append(recording("a6", TEXT["more"], int(time.time() * 1000), 4, [(0, "Robin", TEXT["short"][0])], TEXT["short"][0]))
         return {"ok": True}
+
+    @app.post("/e2e/netz")
+    async def read_for_the_net():
+        while await merken.run_due(app.state.core):
+            pass
+        return {"wartet": merken.waiting(app.state.core)}
 
     uvicorn.run(app, host=config.host, port=config.port, log_level="warning")
 

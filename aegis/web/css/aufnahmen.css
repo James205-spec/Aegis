@@ -144,3 +144,13 @@
   .rec-task .btn { margin-left: 34px; }
   .rec-time { padding: 6px 0; margin: -6px 0; }
 }
+
+/* What a recording or a topic has to do with in the knowledge net (netPanel in views/aufnahmen-teile.js) */
+.rec-net { display: flex; flex-direction: column; gap: 12px; }
+.rec-net[hidden] { display: none; }
+.rec-net h2 a { margin-left: auto; font-weight: 500; }
+.rec-net p { margin: 0; }
+.rec-net-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.rec-net-links a { color: inherit; }
+.rec-net-links a:hover { text-decoration: none; border-color: var(--border-strong); }
+.rec-net-links span { min-width: 0; overflow-wrap: anywhere; }

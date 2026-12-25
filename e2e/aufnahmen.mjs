@@ -1,6 +1,6 @@
 // Browser test of the recordings page (aegis/plaud, js/views/aufnahmen.js): connecting Plaud, list, kinds (own to-dos, calls, meetings),
 // topics with a mind map, search, one recording with sound, tasks, disconnecting, phone and light look.
-//   node e2e/aufnahmen.mjs   → screenshots 1640–1649, 1660–1664 and 1670–1673
+//   node e2e/aufnahmen.mjs   → screenshots 1640–1649, 1660–1664 and 1670–1677
 // A stand-in plays Plaud (e2e/serve_plaud.py). No network needed.
 import { spawn } from 'node:child_process';
 import { mkdtempSync, mkdirSync } from 'node:fs';
@@ -161,6 +161,39 @@ try {
     await page.waitForTimeout(300);
   });
 
+  await step('the knowledge net reads the recordings and knows the topics', async () => {
+    const topicUrl = page.url();
+    assert.match(await page.locator('.rec-net').textContent(), /shortly|gleich noch/);
+    assert.deepEqual(await (await context.request.post(`${BASE}/e2e/netz`)).json(), { wartet: '' });
+    await page.reload();
+    await page.locator('.rec-net-links a').nth(4).waitFor();
+    assert.match(await page.locator('.rec-net').textContent(), /Behrens/);
+    await page.locator('.rec-net').scrollIntoViewIfNeeded();
+    await shot('1674-topic-knowledge-net');
+    // the topic in the net: its recordings and everything learned from them hang on it, one tap leads back to the folder
+    await page.locator('.rec-net h2 a').click();
+    await page.locator('.nz-side .nz-links').first().waitFor();
+    const panel = await page.locator('.nz-side').textContent();
+    for (const [, name] of [[0, 'Behrens'], [1, ENGLISH ? 'Idea for the café' : 'Idee für das Café'], [2, ENGLISH ? 'Lindner’s bakery' : 'Bäckerei Lindner']]) assert.ok(panel.includes(name), name);
+    await page.waitForFunction(() => document.querySelector('.nz-graph').graph.state().zoom > 0.9);
+    await page.waitForTimeout(2500);
+    // opened by a link, the topic stands in the middle of the free part of the picture and everything around it is in view
+    const off = await page.evaluate(() => { const box = document.querySelector('.nz-graph').getBoundingClientRect(); const side = document.querySelector('.nz-side').offsetWidth; const g = document.querySelector('.nz-graph').graph; const p = g.where(g.state().selected); return Math.abs(p.x - (box.left + (box.width - side) / 2)) / box.width; });
+    assert.ok(off < 0.15, `the topic is ${Math.round(off * 100)} % off the middle`);
+    await shot('1675-knowledge-net-topic-with-recordings');
+    await page.locator('.nz-side .nz-link', { hasText: 'Behrens' }).click();
+    await page.locator('.nz-from-wa').first().waitFor();
+    await page.waitForTimeout(1500);
+    await shot('1676-knowledge-net-fact-from-recording');
+    await page.locator('.nz-from-wa').first().click();
+    await page.locator('.rec-turn p.hit').waitFor();
+    await page.locator('.rec-net-links a').first().waitFor();
+    await calm(page);
+    await shot('1677-recording-knowledge-net');
+    await page.goto(topicUrl);
+    await page.locator('.map-branch').nth(4).waitFor();
+  });
+
   await step('next steps go to the board, the topic can be renamed and gets another recording', async () => {
     const steps = page.locator('.rec-tasks').first();
     await steps.scrollIntoViewIfNeeded();
@@ -172,6 +205,8 @@ try {
     await page.locator('.modal input').fill('Hafencafé');
     await page.locator('.modal .btn.primary').click();
     await page.waitForFunction(() => document.querySelector('h1').textContent === 'Hafencafé');
+    const names = (await (await context.request.get(`${BASE}/api/netz`)).json()).nodes.filter((n) => n.kind === 'thema').map((n) => n.name);
+    assert.ok(names.includes('Hafencafé') && names.length === 2, names.join());  // the net follows the new name
     await page.locator('.topic-recordings .btn').click();
     await page.locator('.topic-pick').filter({ hasText: ENGLISH ? 'weekly' : 'Jour fixe' }).click();
     await shot('1672-topic-choose-recordings');

@@ -56,8 +56,16 @@ def disconnect(core: "Core", user: dict, with_recordings: bool = False) -> None:
     with core.db.tx():
         core.db.x("DELETE FROM plaud_accounts WHERE user_id = ?", (user["id"],))
         if with_recordings:
+            _forget(core, user, [r["id"] for r in core.db.q("SELECT id FROM recordings WHERE user_id = ?", (user["id"],))])
             core.db.x("DELETE FROM recordings WHERE user_id = ?", (user["id"],))
     core.audit("plaud_getrennt", "mit Aufnahmen" if with_recordings else "", user)
+
+
+def _forget(core: "Core", user: dict, rec_ids: list[str]) -> None:
+    """What the knowledge graph has learned from recordings goes with them."""
+    from ..netz import aufnahmen as netz
+
+    netz.forget(core, user["id"], rec_ids)
 
 
 # --- Recordings ----------------------------------------------------------------------------------------------------------
@@ -119,12 +127,17 @@ def _short(summary: str) -> str:
 
 def keep_text(core: "Core", rec_id: str, data: dict) -> None:
     """Stores what Plaud has. A summary Ægis wrote itself stays until Plaud has one."""
+    before = core.db.val("SELECT segments FROM recordings WHERE id = ?", (rec_id,))
     own = data["summary"] and {"summary": data["summary"], "short": _short(data["summary"]), "summary_by": ""}
     fields = {"segments": json.dumps(data["segments"], ensure_ascii=False), "body": plain(data["segments"]),
               "marks": json.dumps(data["marks"], ensure_ascii=False), "status": READY, "again": 0, "updated_at": now()} | (own or {})
     core.db.x(f"UPDATE recordings SET {', '.join(f'{k} = ?' for k in fields)}, title = CASE WHEN title = '' THEN ? ELSE title END, "
               "started_at = coalesce(started_at, ?), seconds = max(seconds, ?) WHERE id = ? AND status != ?",
               (*fields.values(), data.get("title") or "", data.get("started_at"), data.get("seconds") or 0, rec_id, DELETED))
+    if before not in (None, "[]") and json.loads(before) != data["segments"]:
+        from ..netz import aufnahmen as netz
+
+        netz.text_changed(core, rec_id)
 
 
 def keep_summary(core: "Core", rec_id: str, summary: str, by: str) -> None:
@@ -210,6 +223,7 @@ def delete(core: "Core", user: dict, rec_id: str) -> None:
     """Empties the recording here. The row stays as a reminder not to fetch it again; in Plaud nothing changes."""
     rec = row(core, user, rec_id)
     with core.db.tx():
+        _forget(core, user, [rec_id])
         core.db.x("DELETE FROM recording_tasks WHERE recording_id = ?", (rec_id,))
         core.db.x("UPDATE recordings SET title = '', segments = '[]', body = '', summary = '', short = '', marks = '[]', report = '{}', kind_why = '', topic_id = '', status = ?, "
                   "again = 0, updated_at = ? WHERE id = ?", (DELETED, now(), rec_id))
